@@ -1,0 +1,28 @@
+# 审计日志系统配置
+audit_logger:
+  ros__parameters:
+    # 存储配置
+    storage:
+      type: "sqlite"
+      database_path: "/opt/system/data/audit/audit_log.db"
+      evidence_root_path: "/opt/system/data/audit/evidence/"
+      evidence_image_format: "jpg"
+      evidence_image_quality: 85
+
+    # 日志轮转配置
+    rotation:
+      enable_auto_rotation: true
+      max_retention_days: 30
+      max_storage_size_mb: 10240
+      rotation_check_interval_s: 3600
+
+    # 数据安全配置
+    security:
+      enable_hash_check: true
+      hash_algorithm: "sha256"
+      read_only_after_write: true
+
+    # 告警级别存储配置
+    level_config:
+      min_storage_level: 1
+      min_evidence_level: 2

@@ -1,0 +1,84 @@
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ROS2 build artifacts
+build/
+install/
+log/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# C++ compiled files
+*.o
+*.so
+*.a
+*.la
+*.lo
+
+# Qt generated files
+moc_*
+ui_*
+qrc_*
+*.moc
+*.orig
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# ROS2 package files
+*.egg-info/
+
+# Testing files
+pytest_cache/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Temporary files
+*.tmp
+*.temp
+
+# Database files
+*.db
+*.sqlite3
+
+# Log files
+*.log
+logs/
+
+# Model files (large binary files)
+*.engine
+*.onnx
+*.pt
+*.pth
+*.torchscript
+
+# Video files
+test/vedios/*
+
+# Installation files
+install_*
+local_setup.*
+
+# CMake files
+CMakeCache.txt
+CMakeFiles/
+
+# ROS2 specific
+COLCON_IGNORE

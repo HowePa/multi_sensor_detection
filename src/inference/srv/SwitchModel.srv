@@ -1,0 +1,8 @@
+# 请求：切换模型
+string model_type  # 模型类型，如 "yolov26m_pose" 或 "yolov8_det"
+string model_path  # 模型路径
+string device      # 设备类型，如 "CPU"、"GPU" 或 "TensorRT"
+---
+# 响应：切换结果
+bool success       # 切换是否成功
+string message     # 切换结果消息

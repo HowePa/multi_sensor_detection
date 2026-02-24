@@ -1,0 +1,41 @@
+# 告警规则引擎配置
+alert_rules:
+  ros__parameters:
+    # 全局配置
+    global:
+      enable_alert: true
+      anti_shake_window_ms: 500
+      suppress_repeat_alert: true
+      repeat_alert_interval_s: 60
+
+    # 规则列表
+    rules:
+      - id: "rule_person_intrusion"
+        enabled: true
+        description: "检测到人员入侵警戒区域"
+        source_task: "primary_object_detection"
+        source_sensor: "cam_front"
+
+        # 触发条件
+        condition:
+          class_name: "person"
+          min_confidence: 0.7
+          in_roi: [200, 200, 1720, 880]
+          min_target_count: 1
+
+        # 告警配置
+        alert_level: 2
+        alert_category: "INTRUSION"
+        capture_evidence: true
+        alert_description: "前端摄像头检测到人员进入警戒区域"
+
+      - id: "rule_camera_offline"
+        enabled: true
+        description: "摄像头设备离线"
+        source_node: "sensor_hub_camera"
+        condition:
+          device_status: "offline"
+        alert_level: 3
+        alert_category: "DEVICE_FAULT"
+        capture_evidence: false
+        alert_description: "摄像头设备连接异常，已离线"

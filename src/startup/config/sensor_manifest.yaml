@@ -1,0 +1,47 @@
+# 全局传感器配置清单
+sensor_manifest:
+  ros__parameters:
+    # 摄像头设备列表
+    cameras:
+      - id: "cam_front"
+        type: "usb"
+        frame_id: "camera_front_optical_frame"
+        device_path: "/dev/video0"
+        width: 1920
+        height: 1080
+        fps: 30
+        pixel_format: "mjpeg"
+        qos: "sensor_data"
+        auto_reconnect: true
+        reconnect_max_attempts: 5
+
+      - id: "cam_back"
+        type: "usb"
+        frame_id: "camera_back_optical_frame"
+        device_path: "/dev/video2"
+        width: 1280
+        height: 720
+        fps: 15
+        pixel_format: "mjpeg"
+        qos: "sensor_data"
+        auto_reconnect: true
+
+    # 激光雷达设备列表
+    lidars:
+      - id: "lidar_main"
+        type: "livox_mid40"
+        frame_id: "lidar_base_link"
+        connection_type: "ethernet"
+        ip_address: "192.168.1.10"
+        qos: "sensor_data"
+        auto_reconnect: true
+
+    # GPS设备列表
+    gps:
+      - id: "gps_primary"
+        type: "ublox"
+        frame_id: "gps_antenna_link"
+        device_path: "/dev/ttyUSB0"
+        baud_rate: 115200
+        qos: "sensor_data"
+        auto_reconnect: true
