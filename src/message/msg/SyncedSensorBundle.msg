@@ -9,7 +9,7 @@ sensor_msgs/Image[] images
 string[] camera_ids
 
 # 同步的雷达点云数据
-sensor_msgs/LaserScan lidar_scan
+sensor_msgs/PointCloud2 lidar_pointcloud
 string lidar_id
 
 # 同步的GPS数据

@@ -1,0 +1,8 @@
+sensors:
+  - id: "virtual_lidar_0"
+    type: "virtual_lidar"
+    max_range: 100.0
+    point_count: 360
+    frame_id: "lidar_link"
+    topic_name: "/lidar/points"
+    publish_rate: 10.0

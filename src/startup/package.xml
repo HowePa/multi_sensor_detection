@@ -10,7 +10,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <exec_depend>sensor</exec_depend>
-  <exec_depend>integration</exec_depend>
+  <exec_depend>coordinator</exec_depend>
   <exec_depend>inference</exec_depend>
   <exec_depend>render</exec_depend>
   <exec_depend>alert</exec_depend>

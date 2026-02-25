@@ -1,0 +1,18 @@
+inference_node:
+  ros__parameters:
+    task_name: "primary_object_detection"
+    input_topic: "/pipeline/main_perception_group/synced_bundle"
+    input_camera_id: "cam_front"
+    output_detections_topic: "/perception/primary_object_detection/detections"
+    output_debug_topic: "/perception/primary_object_detection/debug_image"
+    enable_debug_output: false
+    
+    model:
+      type: "yolov8_det"
+      model_path: "/opt/system/models/yolov11s.engine"
+      device: "GPU"
+      confidence_threshold: 0.5
+      input_width: 640
+      input_height: 640
+      iou_threshold: 0.4
+      class_names: ["person", "car", "truck", "bicycle", "motorcycle", "bus"]

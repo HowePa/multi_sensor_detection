@@ -1,65 +1,134 @@
 #ifndef BASE_SENSOR_H
 #define BASE_SENSOR_H
 
-/**
- * @class BaseSensor
- * @brief Base class for all sensor types
- * 
- * This class provides a common interface for all sensor types, including
- * initialization, data collection, and sensor state management.
- */
+#include <string>
+#include <memory>
+#include <functional>
+#include <mutex>
+
+namespace rclcpp {
+class Node;
+class TimerBase;
+}
+
 class BaseSensor {
 public:
-    /**
-     * @brief Constructor
-     */
+    enum class ConnectionStatus {
+        DISCONNECTED,
+        CONNECTING,
+        CONNECTED,
+        RECONNECTING,
+        ERROR
+    };
+    
+    using StatusCallback = std::function<void(ConnectionStatus, const std::string&)>;
+    
     BaseSensor();
     
-    /**
-     * @brief Destructor
-     */
     virtual ~BaseSensor();
     
-    /**
-     * @brief Initialize the sensor
-     * @return true if initialization succeeds, false otherwise
-     */
     virtual bool initialize() = 0;
     
-    /**
-     * @brief Start the sensor
-     * @return true if sensor starts successfully, false otherwise
-     */
     virtual bool start() = 0;
     
-    /**
-     * @brief Stop the sensor
-     */
     virtual void stop() = 0;
     
-    /**
-     * @brief Check if the sensor is running
-     * @return true if sensor is running, false otherwise
-     */
     virtual bool isRunning() const = 0;
     
-    /**
-     * @brief Get the sensor type
-     * @return String representation of the sensor type
-     */
     virtual const char* getType() const = 0;
     
-    /**
-     * @brief Get the sensor status
-     * @return String representation of the sensor status
-     */
     virtual const char* getStatus() const = 0;
     
+    void setNodeHandle(std::shared_ptr<rclcpp::Node> node);
+    
+    std::shared_ptr<rclcpp::Node> getNodeHandle() const;
+    
+    std::string getSensorName() const;
+    
+    std::string getSensorType() const;
+    
+    std::string getSensorId() const;
+    
+    std::string getTopicName() const;
+    
+    std::string getFrameId() const;
+    
+    void setSensorName(const std::string& name);
+    
+    void setSensorType(const std::string& type);
+    
+    void setSensorId(const std::string& id);
+    
+    void setTopicName(const std::string& topic);
+    
+    void setFrameId(const std::string& frame_id);
+    
+    virtual ConnectionStatus getConnectionStatus() const;
+    
+    virtual bool isConnected() const;
+    
+    virtual bool reconnect();
+    
+    void setMaxReconnectAttempts(int max);
+    
+    int getMaxReconnectAttempts() const;
+    
+    void setReconnectInterval(int ms);
+    
+    int getReconnectInterval() const;
+    
+    int getReconnectCount() const;
+    
+    void resetReconnectCount();
+    
+    std::string getLastError() const;
+    
+    void clearLastError();
+    
+    void setStatusCallback(StatusCallback callback);
+    
+    static const char* connectionStatusToString(ConnectionStatus status);
+
 protected:
-    /**
-     * @brief Sensor running status
-     */
+    std::shared_ptr<rclcpp::Node> node_handle_;
+    
+    std::string sensor_name_;
+    
+    std::string sensor_type_;
+    
+    std::string sensor_id_;
+    
+    std::string topic_name_;
+    
+    std::string frame_id_;
+    
     bool m_running;
+    
+    ConnectionStatus connection_status_ = ConnectionStatus::DISCONNECTED;
+    
+    int reconnect_attempts_ = 0;
+    
+    int max_reconnect_attempts_ = 5;
+    
+    int reconnect_interval_ms_ = 1000;
+    
+    std::string last_error_;
+    
+    StatusCallback status_callback_;
+    
+    std::shared_ptr<rclcpp::TimerBase> reconnect_timer_;
+    
+    mutable std::mutex status_mutex_;
+    
+    virtual bool tryReconnect() = 0;
+    
+    void setConnectionStatus(ConnectionStatus status, const std::string& message = "");
+    
+    void startReconnectTimer();
+    
+    void stopReconnectTimer();
+    
+    void reconnectTimerCallback();
 };
 
 #endif // BASE_SENSOR_H

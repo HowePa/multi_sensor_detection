@@ -1,0 +1,10 @@
+sensors:
+  - id: "virtual_camera_0"
+    type: "virtual_camera"
+    video_path: ""
+    width: 640
+    height: 480
+    fps: 30
+    frame_id: "camera_optical_frame"
+    topic_name: "/camera/image_raw"
+    loop_playback: true

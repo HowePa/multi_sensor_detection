@@ -9,63 +9,54 @@
 #include "inference/InferenceNode.h"
 #include "inference/InferResult.h"
 
-// 暂时注释服务类型包含
-// #include "inference_interfaces/srv/switch_model.hpp"
-
 InferenceNode::InferenceNode() : Node("inference_node") {
-    // 声明参数
     declare_parameter("task_name", "primary_object_detection");
-    declare_parameter("input_topic", "/pipeline/synced/image");
-    declare_parameter("output_detections_topic", "/inference/result");
-    declare_parameter("output_debug_topic", "/inference/debug_image");
+    declare_parameter("input_topic", "/pipeline/main_perception_group/synced_bundle");
+    declare_parameter("input_camera_id", "cam_front");
+    declare_parameter("output_detections_topic", "/perception/primary_object_detection/detections");
+    declare_parameter("output_debug_topic", "/perception/primary_object_detection/debug_image");
     declare_parameter("enable_debug_output", false);
     
-    // 模型参数
-    declare_parameter("model.type", "yolov26m_pose");
-    declare_parameter("model.model_path", "/opt/system/models/yolov26m_pose.engine");
+    declare_parameter("model.type", "yolov8_det");
+    declare_parameter("model.model_path", "/opt/system/models/yolov11s.engine");
     declare_parameter("model.device", "GPU");
     declare_parameter("model.confidence_threshold", 0.5);
     
-    // 获取参数
     task_name_ = get_parameter("task_name").as_string();
     input_topic_ = get_parameter("input_topic").as_string();
+    input_camera_id_ = get_parameter("input_camera_id").as_string();
     output_detections_topic_ = get_parameter("output_detections_topic").as_string();
     output_debug_topic_ = get_parameter("output_debug_topic").as_string();
     enable_debug_output_ = get_parameter("enable_debug_output").as_bool();
     
-    // 模型参数
     model_type_ = get_parameter("model.type").as_string();
     model_path_ = get_parameter("model.model_path").as_string();
     device_ = get_parameter("model.device").as_string();
     confidence_threshold_ = get_parameter("model.confidence_threshold").as_double();
     
-    // 创建发布器
-    detections_publisher_ = create_publisher<vision_msgs::msg::Detection2DArray>(output_detections_topic_, 10);
+    inference_publisher_ = create_publisher<message::msg::InferenceResult>(output_detections_topic_, 10);
     if (enable_debug_output_) {
         debug_image_publisher_ = create_publisher<sensor_msgs::msg::Image>(output_debug_topic_, 10);
     }
     
-    // 创建订阅器
-    image_subscriber_ = create_subscription<sensor_msgs::msg::Image>(
-        input_topic_, 10, std::bind(&InferenceNode::image_callback, this, std::placeholders::_1));
+    bundle_subscriber_ = create_subscription<message::msg::SyncedSensorBundle>(
+        input_topic_, 10, std::bind(&InferenceNode::bundle_callback, this, std::placeholders::_1));
     
-    // 暂时注释服务创建
-    // switch_model_service_ = create_service<inference_interfaces::srv::SwitchModel>(
-    //     "/inference/switch_model", std::bind(&InferenceNode::switch_model_callback, this, 
-    //     std::placeholders::_1, std::placeholders::_2));
+    switch_model_service_ = create_service<inference::srv::SwitchModel>(
+        "~/switch_model", std::bind(&InferenceNode::switch_model_callback, this, 
+        std::placeholders::_1, std::placeholders::_2));
     
-    // 加载默认模型
     if (!load_default_model()) {
         RCLCPP_ERROR(get_logger(), "Failed to load default model");
         return;
     }
     
     RCLCPP_INFO(get_logger(), "InferenceNode initialized successfully");
+    RCLCPP_INFO(get_logger(), "Task: %s, Camera ID: %s", task_name_.c_str(), input_camera_id_.c_str());
     RCLCPP_INFO(get_logger(), "Current model: %s, Device: %s", model_type_.c_str(), device_.c_str());
 }
 
 InferenceNode::~InferenceNode() {
-    // 卸载模型
     if (current_model_) {
         std::lock_guard<std::mutex> lock(model_mutex_);
         current_model_->unload();
@@ -79,30 +70,25 @@ bool InferenceNode::load_default_model() {
 bool InferenceNode::switch_model(const std::string& model_type, const std::string& model_path, const std::string& device) {
     std::lock_guard<std::mutex> lock(model_mutex_);
     
-    // 卸载当前模型
     if (current_model_) {
         current_model_->unload();
         current_model_.reset();
     }
     
-    // 创建新模型实例
     current_model_ = ModelFactory::create_model(model_type);
     if (!current_model_) {
         RCLCPP_ERROR(get_logger(), "Failed to create model instance for type: %s", model_type.c_str());
         return false;
     }
     
-    // 设置置信度阈值
     current_model_->set_conf_thresh(confidence_threshold_);
     
-    // 加载模型
     if (!current_model_->load(model_path, device)) {
         RCLCPP_ERROR(get_logger(), "Failed to load model from: %s", model_path.c_str());
         current_model_.reset();
         return false;
     }
     
-    // 更新模型参数
     model_type_ = model_type;
     model_path_ = model_path;
     device_ = device;
@@ -111,17 +97,48 @@ bool InferenceNode::switch_model(const std::string& model_type, const std::strin
     return true;
 }
 
-void InferenceNode::image_callback(const sensor_msgs::msg::Image::SharedPtr image_msg) {
-    // 转换 sensor_msgs/Image 到 cv::Mat
+void InferenceNode::switch_model_callback(const std::shared_ptr<inference::srv::SwitchModel::Request> request,
+                                          const std::shared_ptr<inference::srv::SwitchModel::Response> response) {
+    RCLCPP_INFO(get_logger(), "Received switch model request: type=%s, path=%s, device=%s", 
+                request->model_type.c_str(), request->model_path.c_str(), request->device.c_str());
+    
+    bool success = switch_model(request->model_type, request->model_path, request->device);
+    
+    response->success = success;
+    if (success) {
+        response->message = "Successfully switched to model: " + request->model_type;
+    } else {
+        response->message = "Failed to switch to model: " + request->model_type;
+    }
+    
+    RCLCPP_INFO(get_logger(), "Switch model response: success=%s, message=%s", 
+                success ? "true" : "false", response->message.c_str());
+}
+
+void InferenceNode::bundle_callback(const message::msg::SyncedSensorBundle::SharedPtr bundle_msg) {
+    int image_idx = -1;
+    for (size_t i = 0; i < bundle_msg->camera_ids.size(); ++i) {
+        if (bundle_msg->camera_ids[i] == input_camera_id_) {
+            image_idx = static_cast<int>(i);
+            break;
+        }
+    }
+    
+    if (image_idx < 0) {
+        RCLCPP_WARN(get_logger(), "Camera ID '%s' not found in bundle with %zu cameras", 
+                    input_camera_id_.c_str(), bundle_msg->camera_ids.size());
+        return;
+    }
+    
     cv::Mat input_image;
     try {
-        input_image = cv_bridge::toCvCopy(image_msg, sensor_msgs::image_encodings::BGR8)->image;
+        input_image = cv_bridge::toCvCopy(bundle_msg->images[image_idx], 
+                                          sensor_msgs::image_encodings::BGR8)->image;
     } catch (cv_bridge::Exception& e) {
         RCLCPP_ERROR(get_logger(), "cv_bridge exception: %s", e.what());
         return;
     }
     
-    // 执行推理（加锁保护）
     std::shared_ptr<InferResult> result;
     {
         std::lock_guard<std::mutex> lock(model_mutex_);
@@ -138,42 +155,25 @@ void InferenceNode::image_callback(const sensor_msgs::msg::Image::SharedPtr imag
         return;
     }
     
-    // 发布推理结果
-    publish_detections(result, image_msg->header);
+    publish_inference_result(result, bundle_msg->header);
     
-    // 发布调试图像
     if (enable_debug_output_ && debug_image_publisher_) {
         publish_debug_image(input_image, result);
     }
 }
 
-// 暂时注释服务回调方法
-// void InferenceNode::switch_model_callback(const std::shared_ptr<inference_interfaces::srv::SwitchModel::Request> request, 
-//                                          const std::shared_ptr<inference_interfaces::srv::SwitchModel::Response> response) {
-//     RCLCPP_INFO(get_logger(), "Received switch model request: type=%s, path=%s, device=%s", 
-//                 request->model_type.c_str(), request->model_path.c_str(), request->device.c_str());
-//     
-//     // 执行模型切换
-//     bool success = switch_model(request->model_type, request->model_path, request->device);
-//     
-//     // 设置响应
-//     response->success = success;
-//     if (success) {
-//         response->message = "Successfully switched model";
-//     } else {
-//         response->message = "Failed to switch model";
-//     }
-//     
-//     RCLCPP_INFO(get_logger(), "Switch model response: success=%d, message=%s", success, response->message.c_str());
-// }
-
-void InferenceNode::publish_detections(const std::shared_ptr<InferResult>& result, const std_msgs::msg::Header& header) {
-    auto detections_msg = vision_msgs::msg::Detection2DArray();
-    detections_msg.header = header;
+void InferenceNode::publish_inference_result(const std::shared_ptr<InferResult>& result, 
+                                              const std_msgs::msg::Header& header) {
+    auto inference_msg = message::msg::InferenceResult();
+    inference_msg.header = header;
+    inference_msg.model_type = result->model_type;
+    inference_msg.task_name = task_name_;
+    inference_msg.infer_time_ms = result->infer_time;
+    inference_msg.source_camera_id = input_camera_id_;
     
-    // 根据模型类型处理不同的结果
+    inference_msg.detections.header = header;
+    
     if (result->model_type == "yolov8_det") {
-        // 处理目标检测结果
         auto det_result = std::dynamic_pointer_cast<DetResult>(result);
         if (det_result) {
             for (const auto& bbox : det_result->bboxes) {
@@ -181,27 +181,23 @@ void InferenceNode::publish_detections(const std::shared_ptr<InferResult>& resul
                     continue;
                 }
                 
-                // 创建 Detection2D 消息
                 vision_msgs::msg::Detection2D detection;
                 detection.header = header;
                 
-                // 设置边界框
                 detection.bbox.size_x = bbox.bbox.width;
                 detection.bbox.size_y = bbox.bbox.height;
                 detection.bbox.center.position.x = bbox.bbox.x + bbox.bbox.width / 2.0;
                 detection.bbox.center.position.y = bbox.bbox.y + bbox.bbox.height / 2.0;
                 
-                // 设置置信度
                 vision_msgs::msg::ObjectHypothesisWithPose hypothesis;
                 hypothesis.hypothesis.class_id = bbox.class_name;
                 hypothesis.hypothesis.score = bbox.confidence;
                 detection.results.push_back(hypothesis);
                 
-                detections_msg.detections.push_back(detection);
+                inference_msg.detections.detections.push_back(detection);
             }
         }
     } else if (result->model_type == "yolov26m_pose") {
-        // 处理姿态检测结果（这里简化处理，只发布人体检测框）
         auto pose_result = std::dynamic_pointer_cast<PoseResult>(result);
         if (pose_result) {
             for (const auto& pose : pose_result->poses) {
@@ -209,7 +205,18 @@ void InferenceNode::publish_detections(const std::shared_ptr<InferResult>& resul
                     continue;
                 }
                 
-                // 计算人体边界框（简化处理）
+                message::msg::Pose2D pose_msg;
+                pose_msg.person_id = pose.person_id;
+                pose_msg.confidence = pose.confidence;
+                
+                for (const auto& kp : pose.keypoints) {
+                    pose_msg.keypoints_xy.push_back(kp.x);
+                    pose_msg.keypoints_xy.push_back(kp.y);
+                }
+                pose_msg.keypoint_scores = pose.scores;
+                
+                inference_msg.poses.push_back(pose_msg);
+                
                 cv::Rect bbox;
                 if (!pose.keypoints.empty()) {
                     int min_x = 9999, min_y = 9999;
@@ -223,38 +230,31 @@ void InferenceNode::publish_detections(const std::shared_ptr<InferResult>& resul
                     bbox = cv::Rect(min_x - 10, min_y - 10, max_x - min_x + 20, max_y - min_y + 20);
                 }
                 
-                // 创建 Detection2D 消息
                 vision_msgs::msg::Detection2D detection;
                 detection.header = header;
                 
-                // 设置边界框
                 detection.bbox.size_x = bbox.width;
                 detection.bbox.size_y = bbox.height;
                 detection.bbox.center.position.x = bbox.x + bbox.width / 2.0;
                 detection.bbox.center.position.y = bbox.y + bbox.height / 2.0;
                 
-                // 设置置信度
                 vision_msgs::msg::ObjectHypothesisWithPose hypothesis;
                 hypothesis.hypothesis.class_id = "person";
                 hypothesis.hypothesis.score = pose.confidence;
                 detection.results.push_back(hypothesis);
                 
-                detections_msg.detections.push_back(detection);
+                inference_msg.detections.detections.push_back(detection);
             }
         }
     }
     
-    // 发布检测结果
-    detections_publisher_->publish(detections_msg);
+    inference_publisher_->publish(inference_msg);
 }
 
 void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_ptr<InferResult>& result) {
-    // 创建图像副本
     cv::Mat debug_image = image.clone();
     
-    // 根据模型类型绘制不同的结果
     if (result->model_type == "yolov8_det") {
-        // 绘制目标检测框
         auto det_result = std::dynamic_pointer_cast<DetResult>(result);
         if (det_result) {
             for (const auto& bbox : det_result->bboxes) {
@@ -262,17 +262,15 @@ void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_
                     continue;
                 }
                 
-                // 绘制边界框
                 cv::rectangle(debug_image, bbox.bbox, cv::Scalar(0, 255, 0), 2);
                 
-                // 绘制标签
-                std::string label = bbox.class_name + " " + std::to_string(bbox.confidence);
+                std::string label = bbox.class_name + " " + 
+                                    std::to_string(static_cast<int>(bbox.confidence * 100)) + "%";
                 cv::putText(debug_image, label, cv::Point(bbox.bbox.x, bbox.bbox.y - 10),
                             cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 0), 2);
             }
         }
     } else if (result->model_type == "yolov26m_pose") {
-        // 绘制姿态检测结果
         auto pose_result = std::dynamic_pointer_cast<PoseResult>(result);
         if (pose_result) {
             for (const auto& pose : pose_result->poses) {
@@ -280,23 +278,25 @@ void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_
                     continue;
                 }
                 
-                // 绘制关键点
                 for (const auto& kp : pose.keypoints) {
-                    cv::circle(debug_image, kp, 3, cv::Scalar(0, 0, 255), -1);
+                    cv::circle(debug_image, cv::Point(static_cast<int>(kp.x), static_cast<int>(kp.y)), 
+                               3, cv::Scalar(0, 0, 255), -1);
                 }
                 
-                // 绘制骨架（简化处理）
                 if (pose.keypoints.size() >= 17) {
-                    // 绘制四肢连接
                     std::vector<std::pair<int, int>> skeleton = {
-                        {0, 1}, {1, 2}, {2, 3}, {3, 4},  // 右臂
-                        {0, 5}, {5, 6}, {6, 7}, {7, 8},  // 左臂
-                        {0, 9}, {9, 10}, {10, 11}, {11, 12},  // 右腿
-                        {0, 13}, {13, 14}, {14, 15}, {15, 16}   // 左腿
+                        {0, 1}, {1, 2}, {2, 3}, {3, 4},
+                        {0, 5}, {5, 6}, {6, 7}, {7, 8},
+                        {0, 9}, {9, 10}, {10, 11}, {11, 12},
+                        {0, 13}, {13, 14}, {14, 15}, {15, 16}
                     };
                     
                     for (const auto& pair : skeleton) {
-                        cv::line(debug_image, pose.keypoints[pair.first], pose.keypoints[pair.second], 
+                        cv::line(debug_image, 
+                                 cv::Point(static_cast<int>(pose.keypoints[pair.first].x), 
+                                           static_cast<int>(pose.keypoints[pair.first].y)),
+                                 cv::Point(static_cast<int>(pose.keypoints[pair.second].x), 
+                                           static_cast<int>(pose.keypoints[pair.second].y)),
                                  cv::Scalar(255, 0, 0), 2);
                     }
                 }
@@ -304,7 +304,6 @@ void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_
         }
     }
     
-    // 转换为 sensor_msgs/Image 并发布
     sensor_msgs::msg::Image::SharedPtr img_msg = cv_bridge::CvImage(
         std_msgs::msg::Header(), sensor_msgs::image_encodings::BGR8, debug_image).toImageMsg();
     

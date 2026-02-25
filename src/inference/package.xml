@@ -16,6 +16,7 @@
   <build_depend>cv_bridge</build_depend>
   <build_depend>opencv2</build_depend>
   <build_depend>builtin_interfaces</build_depend>
+  <build_depend>message</build_depend>
 
   <exec_depend>rclcpp</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
@@ -23,9 +24,13 @@
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>opencv2</exec_depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
+  <exec_depend>message</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <member_of_group>rosidl_interface_packages</member_of_group>
 
   <export>
     <build_type>ament_cmake</build_type>
-    <member_of_group>rosidl_interface_packages</member_of_group>
   </export>
 </package>

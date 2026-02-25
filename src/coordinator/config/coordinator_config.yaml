@@ -1,0 +1,22 @@
+# Coordinator Node Configuration
+# 数据协调节点配置
+
+sync_group_name: "main_perception_group"
+master_sensor: "cam_front"
+sync_sensors:
+  - "cam_front"
+  - "lidar_main"
+  - "gps_primary"
+
+sync_window_ms: 50
+max_drop_rate: 0.1
+
+camera_topic: "/sensors/cam_front/image_raw"
+lidar_topic: "/sensors/lidar_main/points"
+gps_topic: "/sensors/gps_primary/fix"
+
+output_topic: "/pipeline/main_perception_group/synced_bundle"
+
+camera_id: "cam_front"
+lidar_id: "lidar_main"
+gps_id: "gps_primary"

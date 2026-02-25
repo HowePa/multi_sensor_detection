@@ -1,0 +1,3 @@
+[submodule "tmp/YOLO26"]
+	path = tmp/YOLO26
+	url = https://huggingface.co/Ultralytics/YOLO26

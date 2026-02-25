@@ -1,0 +1,18 @@
+inference_node:
+  ros__parameters:
+    task_name: "human_pose_estimation"
+    input_topic: "/pipeline/main_perception_group/synced_bundle"
+    input_camera_id: "cam_front"
+    output_detections_topic: "/perception/human_pose/detections"
+    output_debug_topic: "/perception/human_pose/debug_image"
+    enable_debug_output: true
+    
+    model:
+      type: "yolov26m_pose"
+      model_path: "/opt/system/models/yolo26m-pose.pt"
+      device: "GPU"
+      confidence_threshold: 0.5
+      input_width: 640
+      input_height: 640
+      keypoint_threshold: 0.3
+      num_keypoints: 17

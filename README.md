@@ -29,10 +29,11 @@
    - 每路摄像头对应独立节点，支持热插拔识别与状态监控
    - 标准化传感器数据发布，按设备ID唯一区分
 
-2. **data_coordinator**：数据协调同步包，实现多传感器数据时间戳对齐
+2. **coordinator**：数据协调同步包，实现多传感器数据时间戳对齐
    - 基于ROS2 `message_filters`实现多源数据的近似时间同步
    - 动态创建同步组，支持任意数量传感器的同步适配
    - 实时监控同步成功率，异常时触发告警
+   - 输出统一的 `SyncedSensorBundle` 消息，包含同步后的所有传感器数据
 
 3. **perception_inference**：感知推理包，支持YOLO等主流视觉检测模型
    - 抽象推理引擎接口，适配TensorRT、ONNX Runtime等推理框架
@@ -155,7 +156,7 @@ ros2 run qt_main_station qt_main_station
 ros2 topic echo /sensors/cam_front/image_raw
 
 # 查看激光雷达数据
-ros2 topic echo /sensors/lidar_main/scan
+ros2 topic echo /sensors/lidar_main/points
 
 # 查看GPS数据
 ros2 topic echo /sensors/gps_primary/fix

@@ -1,254 +1,371 @@
-# 推理节点 (Inference Node)
+# 推理节点开发指南 - 添加新模型
 
-## 概述
+本文档说明如何为 Inference 模块添加新的 AI 模型。
 
-推理节点是一个工业级的 ROS2 AI 推理节点，采用模块化架构设计，支持运行时模型切换。它为不同类型的 AI 模型（如目标检测、姿态估计）提供统一的接口，并允许在运行时切换模型而无需重启节点。
+---
 
-## 代码结构
+## 快速开始
 
-### 目录结构
+添加新模型需要完成以下步骤：
 
-```
-inference/
-├── include/
-│   └── inference/
-│       ├── BaseModel.h           # 推理模型抽象基类
-│       ├── InferResult.h          # 统一的推理结果结构体
-│       ├── InferenceNode.h        # 主推理节点
-│       ├── ModelFactory.h         # 创建模型实例的工厂
-│       ├── Yolov26mPoseModel.h    # 姿态检测模型
-│       └── YOLOv8DetModel.h       # 目标检测模型
-├── src/
-│   ├── InferenceNode.cpp         # InferenceNode 的实现
-│   ├── Yolov26mPoseModel.cpp     # Yolov26mPoseModel 的实现
-│   ├── YOLOv8DetModel.cpp        # YOLOv8DetModel 的实现
-│   └── inference_main.cpp        # 主入口点
-├── CMakeLists.txt                # 构建配置
-├── package.xml                   # 包配置
-└── README.md                     # 本文档
-```
+1. 创建结果结构体（如需要）
+2. 创建模型类
+3. 注册到工厂
+4. 更新 CMakeLists.txt
+5. 添加配置文件
 
-### 核心组件
+---
 
-1. **BaseModel** (`BaseModel.h`)
-   - 所有推理模型的抽象基类
-   - 定义模型加载、推理和卸载的统一接口
-   - 确保模型切换对上层是透明的
+## 步骤详解
 
-2. **InferResult** (`InferResult.h`)
-   - 统一的推理结果结构体
-   - 所有结果类型的基类
-   - 派生类：`PoseResult`（姿态估计）、`DetResult`（目标检测）
+### 1. 创建结果结构体
 
-3. **ModelFactory** (`ModelFactory.h`)
-   - 创建模型实例的工厂类
-   - 根据模型类型字符串创建模型实例
-   - 支持轻松扩展新模型
+如果新模型的输出格式与现有的 `DetResult` 或 `PoseResult` 不同，需要在 `InferResult.h` 中添加新的结果结构体。
 
-4. **InferenceNode** (`InferenceNode.h`/`InferenceNode.cpp`)
-   - 主 ROS2 推理节点
-   - 管理模型生命周期
-   - 处理传感器数据订阅
-   - 发布推理结果
-   - 提供运行时模型切换功能
+**文件**: `include/inference/InferResult.h`
 
-5. **模型实现**
-   - `Yolov26mPoseModel`：姿态估计模型
-   - `YOLOv8DetModel`：目标检测模型
-
-## ROS2 话题
-
-### 订阅的话题
-
-- `/pipeline/main_perception_group/synced_bundle` (`system_interfaces::msg::SyncedSensorBundle`)
-  - 包含相机图像的同步传感器数据
-  - 可通过 `input_topic` 参数配置
-
-### 发布的话题
-
-- `/inference/result` (`vision_msgs::msg::Detection2DArray`)
-  - 统一格式的推理结果
-  - 可通过 `output_detections_topic` 参数配置
-
-- `/inference/debug_image` (`sensor_msgs::msg::Image`)
-  - 可视化推理结果的调试图像
-  - 可通过 `output_debug_topic` 参数配置
-  - 默认禁用，可通过 `enable_debug_output` 参数启用
-
-## 运行时模型切换
-
-推理节点通过 ROS2 服务支持运行时模型切换。服务定义如下：
-
-### SwitchModel 服务
-
-- 服务名称：`/inference/switch_model`
-- 服务类型：`inference::srv::SwitchModel`
-- 请求参数：
-  - `model_type`：模型类型（例如 "yolov26m_pose"、"yolov8_det"）
-  - `model_path`：模型文件路径
-  - `device`：目标设备（例如 "CPU"、"GPU"、"TensorRT"）
-- 响应：
-  - `success`：模型切换是否成功
-  - `message`：结果消息
-
-### 使用示例
-
-```bash
-ros2 service call /inference/switch_model inference/srv/SwitchModel "{
-  model_type: 'yolov8_det',
-  model_path: '/path/to/model.onnx',
-  device: 'GPU'
-}"
+```cpp
+struct SegmentationResult : public InferResult {
+    cv::Mat mask;
+    std::vector<int> class_ids;
+    
+    SegmentationResult() {
+        model_type = "segmentation";
+    }
+};
 ```
 
-## 配置
+**现有结果类型**：
 
-### 参数
+| 结构体 | 用途 | 字段 |
+|--------|------|------|
+| `DetResult` | 目标检测 | `bboxes` (检测框列表) |
+| `PoseResult` | 姿态估计 | `poses` (人体姿态列表) |
 
-| 参数 | 默认值 | 描述 |
-|------|--------|------|
-| `task_name` | "primary_object_detection" | 任务名称 |
-| `input_topic` | "/pipeline/main_perception_group/synced_bundle" | 输入传感器数据话题 |
-| `input_camera_id` | "cam_front" | 从同步数据中使用的相机 ID |
-| `output_detections_topic` | "/inference/result" | 输出检测结果话题 |
-| `output_debug_topic` | "/inference/debug_image" | 输出调试图像话题 |
-| `enable_debug_output` | false | 启用调试图像输出 |
-| `model.type` | "yolov26m_pose" | 默认模型类型 |
-| `model.model_path` | "/opt/system/models/yolov26m_pose.engine" | 默认模型路径 |
-| `model.device` | "GPU" | 默认设备 |
-| `model.confidence_threshold` | 0.5 | 检测结果的置信度阈值 |
+---
 
-### 配置文件
+### 2. 创建模型类
 
-配置文件位于 `config/` 目录。您可以创建自定义配置文件来覆盖默认参数。
+创建头文件和实现文件。
 
-## 依赖
+**头文件**: `include/inference/SegmentationModel.h`
 
-### ROS2 包
+```cpp
+#ifndef SEGMENTATION_MODEL_H
+#define SEGMENTATION_MODEL_H
 
-- `rclcpp`
-- `sensor_msgs`
-- `vision_msgs`
-- `system_interfaces`
-- `cv_bridge`
+#include "BaseModel.h"
 
-### 外部库
+class SegmentationModel : public BaseModel {
+private:
+    float conf_thresh_;
+    bool loaded_;
 
-- OpenCV
-- CUDA（可选，用于 GPU 支持）
-- TensorRT（可选，用于 TensorRT 支持）
+public:
+    SegmentationModel();
+    ~SegmentationModel() override;
+    
+    bool load(const std::string& model_path, const std::string& device) override;
+    std::shared_ptr<InferResult> infer(const cv::Mat& input) override;
+    void unload() override;
+    std::string get_model_type() const override;
+    void set_conf_thresh(float thresh) override;
+    bool is_loaded() const override;
+};
 
-## 构建和运行
-
-### 构建
-
-```bash
-# 在工作空间根目录
-colcon build --packages-select inference
+#endif
 ```
 
-### 运行
+**实现文件**: `src/SegmentationModel.cpp`
 
-```bash
-# 加载工作空间
-source install/setup.bash
+```cpp
+#include "inference/SegmentationModel.h"
+#include <iostream>
 
-# 使用默认参数运行
-ros2 run inference inference_main
+SegmentationModel::SegmentationModel() : loaded_(false), conf_thresh_(0.5) {}
 
-# 使用自定义参数运行
-ros2 run inference inference_main --ros-args \
-  -p model.type:=yolov8_det \
-  -p model.model_path:=/path/to/model.onnx \
-  -p model.device:=CPU \
-  -p enable_debug_output:=true
+SegmentationModel::~SegmentationModel() {
+    unload();
+}
+
+std::string SegmentationModel::get_model_type() const {
+    return "segmentation";
+}
+
+void SegmentationModel::set_conf_thresh(float thresh) {
+    conf_thresh_ = thresh;
+}
+
+bool SegmentationModel::is_loaded() const {
+    return loaded_;
+}
+
+bool SegmentationModel::load(const std::string& model_path, const std::string& device) {
+    std::cout << "[SegmentationModel] Loading model from: " << model_path 
+              << " on device: " << device << std::endl;
+    
+    // TODO: 实现实际的模型加载逻辑
+    // 1. 根据设备类型初始化推理引擎
+    // 2. 加载模型权重
+    // 3. 预热推理
+    
+    loaded_ = true;
+    return true;
+}
+
+void SegmentationModel::unload() {
+    if (loaded_) {
+        std::cout << "[SegmentationModel] Unloading model" << std::endl;
+        // TODO: 释放模型资源
+        loaded_ = false;
+    }
+}
+
+std::shared_ptr<InferResult> SegmentationModel::infer(const cv::Mat& input) {
+    if (!loaded_) {
+        return nullptr;
+    }
+    
+    auto result = std::make_shared<SegmentationResult>();
+    result->input_img = input.clone();
+    result->model_type = "segmentation";
+    
+    // TODO: 实现实际的推理逻辑
+    // 1. 预处理输入图像
+    // 2. 执行推理
+    // 3. 后处理输出
+    // 4. 填充 result
+    
+    return result;
+}
 ```
 
-## 运行时模型切换示例
+---
 
-1. **启动默认模型的推理节点**：
-   ```bash
-   ros2 run inference inference_main --ros-args \
-     -p model.type:=yolov26m_pose \
-     -p model.model_path:=/path/to/yolov26m_pose.engine \
-     -p model.device:=GPU
-   ```
+### 3. 注册到工厂
 
-2. **切换到目标检测模型**：
-   ```bash
-   ros2 service call /inference/switch_model inference/srv/SwitchModel "{
-     model_type: 'yolov8_det',
-     model_path: '/path/to/yolov8_det.onnx',
-     device: 'CPU'
-   }"
-   ```
+**文件**: `include/inference/ModelFactory.h`
 
-3. **切换回姿态估计模型**：
-   ```bash
-   ros2 service call /inference/switch_model inference/srv/SwitchModel "{
-     model_type: 'yolov26m_pose',
-     model_path: '/path/to/yolov26m_pose.engine',
-     device: 'GPU'
-   }"
-   ```
+```cpp
+#include "SegmentationModel.h"
 
-## 扩展节点
+static std::unique_ptr<BaseModel> create_model(const std::string& model_type) {
+    std::string normalized_type = normalize_model_type(model_type);
+    
+    static const std::map<std::string, std::string> type_aliases = {
+        {"yolov26m_pose", "yolov26m_pose"},
+        {"yolov8_det", "yolov8_det"},
+        {"segmentation", "segmentation"},      // 添加新模型
+        {"yolo_seg", "segmentation"},          // 添加别名（可选）
+        // ...
+    };
+    
+    // ... 映射逻辑 ...
+    
+    if (actual_type == "segmentation") {
+        return std::make_unique<SegmentationModel>();
+    }
+    // ...
+}
+```
 
-### 添加新模型
+---
 
-要添加新模型，请按照以下步骤操作：
+### 4. 更新 CMakeLists.txt
 
-1. **创建一个新的模型类**，继承自 `BaseModel`
-2. **实现必要的方法**：`load()`、`infer()`、`unload()`、`get_model_type()`
-3. **在 ModelFactory.h 中添加模型**：
-   ```cpp
-   static std::unique_ptr<BaseModel> create_model(const std::string& model_type) {
-       if (model_type == "yolov26m_pose") {
-           return std::make_unique<Yolov26mPoseModel>();
-       } else if (model_type == "yolov8_det") {
-           return std::make_unique<YOLOv8DetModel>();
-       } else if (model_type == "new_model") {  // 在此处添加新模型
-           return std::make_unique<NewModel>();
-       } else {
-           return nullptr;
-       }
-   }
-   ```
+```cmake
+add_library(inference_lib 
+  src/InferenceNode.cpp 
+  src/Yolov26mPoseModel.cpp 
+  src/YOLOv8DetModel.cpp
+  src/SegmentationModel.cpp    # 添加新源文件
+)
+```
 
-### 添加新设备支持
+---
 
-要添加对新设备（如 NPU）的支持，请修改模型类中的 `load()` 方法以处理新的设备类型。
+### 5. 添加配置文件
 
-## 线程安全
+**文件**: `config/inference_segmentation.yaml`
 
-推理节点是线程安全的，通过互斥锁保护模型切换和推理操作。这确保了模型切换不会干扰正在进行的推理操作。
+```yaml
+inference_node:
+  ros__parameters:
+    task_name: "semantic_segmentation"
+    input_topic: "/pipeline/main_perception_group/synced_bundle"
+    input_camera_id: "cam_front"
+    output_detections_topic: "/perception/segmentation/result"
+    output_debug_topic: "/perception/segmentation/debug_image"
+    enable_debug_output: true
+    
+    model:
+      type: "segmentation"
+      model_path: "/opt/system/models/segmentation.onnx"
+      device: "GPU"
+      confidence_threshold: 0.5
+      input_width: 640
+      input_height: 640
+```
 
-## 资源管理
+---
 
-节点正确管理资源，包括：
-- 切换前卸载模型以释放内存/GPU 内存
-- 正确处理模型加载失败的情况
-- 如果切换失败，回退到之前的模型
+## BaseModel 接口说明
 
-## 故障排除
+```cpp
+class BaseModel {
+public:
+    virtual ~BaseModel() = default;
+    
+    // 加载模型
+    virtual bool load(const std::string& model_path, const std::string& device) = 0;
+    
+    // 执行推理
+    virtual std::shared_ptr<InferResult> infer(const cv::Mat& input) = 0;
+    
+    // 卸载模型
+    virtual void unload() = 0;
+    
+    // 获取模型类型标识
+    virtual std::string get_model_type() const = 0;
+    
+    // 设置置信度阈值
+    virtual void set_conf_thresh(float thresh) = 0;
+    
+    // 检查模型是否已加载
+    virtual bool is_loaded() const = 0;
+};
+```
 
-### 常见问题
+---
 
-1. **模型加载失败**：
-   - 检查模型路径
-   - 确保设备受支持
-   - 验证模型格式是否正确
+## InferResult 结构说明
 
-2. **推理失败**：
-   - 检查模型是否已加载
-   - 验证输入图像格式
-   - 检查设备内存可用性
+```cpp
+struct InferResult {
+    std::string model_type;    // 模型类型标识
+    cv::Mat input_img;         // 输入图像副本
+    double infer_time;         // 推理耗时(ms)
+};
 
-3. **服务调用失败**：
-   - 确保服务正在运行
-   - 检查服务名称
-   - 验证请求参数
+struct BBox {
+    int class_id;
+    std::string class_name;
+    float confidence;
+    cv::Rect bbox;
+};
 
-## 许可证
+struct HumanPose {
+    int person_id;
+    float confidence;
+    std::vector<cv::Point2f> keypoints;
+    std::vector<float> scores;
+};
 
-Apache License 2.0
+struct DetResult : public InferResult {
+    std::vector<BBox> bboxes;
+};
+
+struct PoseResult : public InferResult {
+    std::vector<HumanPose> poses;
+};
+```
+
+---
+
+## 推理结果发布
+
+InferenceNode 会自动将 `InferResult` 转换为 ROS2 消息发布。如果需要特殊处理，修改 `InferenceNode.cpp` 中的 `publish_inference_result()` 方法：
+
+```cpp
+void InferenceNode::publish_inference_result(const std::shared_ptr<InferResult>& result, 
+                                              const std_msgs::msg::Header& header) {
+    // 添加新模型类型的处理
+    if (result->model_type == "segmentation") {
+        auto seg_result = std::dynamic_pointer_cast<SegmentationResult>(result);
+        // 处理分割结果...
+    }
+}
+```
+
+---
+
+## 测试新模型
+
+创建测试文件 `test/test_segmentation_model.cpp`：
+
+```cpp
+#include <gtest/gtest.h>
+#include "inference/SegmentationModel.h"
+
+TEST(SegmentationModelTest, LoadAndInfer) {
+    SegmentationModel model;
+    ASSERT_TRUE(model.load("/path/to/model.onnx", "CPU"));
+    EXPECT_TRUE(model.is_loaded());
+    
+    cv::Mat test_image(480, 640, CV_8UC3, cv::Scalar(128, 128, 128));
+    auto result = model.infer(test_image);
+    
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->model_type, "segmentation");
+}
+```
+
+---
+
+## 文件清单
+
+添加新模型需要创建/修改的文件：
+
+| 文件 | 操作 |
+|------|------|
+| `include/inference/InferResult.h` | 修改（如需新结果类型） |
+| `include/inference/NewModel.h` | 新建 |
+| `src/NewModel.cpp` | 新建 |
+| `include/inference/ModelFactory.h` | 修改 |
+| `CMakeLists.txt` | 修改 |
+| `config/inference_newmodel.yaml` | 新建 |
+| `test/test_newmodel.cpp` | 新建（可选） |
+
+---
+
+## 常见问题
+
+**Q: 如何支持新的推理后端（如 ONNX Runtime、TensorRT）？**
+
+A: 在模型的 `load()` 方法中根据 `device` 参数选择后端：
+
+```cpp
+bool load(const std::string& model_path, const std::string& device) {
+    if (device == "TensorRT") {
+        // TensorRT 初始化
+    } else if (device == "ONNX") {
+        // ONNX Runtime 初始化
+    } else if (device == "GPU") {
+        // CUDA 后端
+    } else {
+        // CPU 后端
+    }
+}
+```
+
+**Q: 如何处理多输入/多输出模型？**
+
+A: 扩展 `InferResult` 结构体或在模型类内部处理：
+
+```cpp
+struct MultiOutputResult : public InferResult {
+    std::vector<cv::Mat> output_tensors;
+};
+```
+
+**Q: 如何支持动态输入尺寸？**
+
+A: 在配置文件中移除固定尺寸，在 `infer()` 中动态处理：
+
+```cpp
+std::shared_ptr<InferResult> infer(const cv::Mat& input) {
+    int orig_w = input.cols;
+    int orig_h = input.rows;
+    // 动态 resize 或 padding
+}
+```

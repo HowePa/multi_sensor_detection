@@ -1,0 +1,45 @@
+sensors:
+  - id: "cam_far"
+    type: "usb_camera"
+    device_id: 0
+    device_path: "/dev/video0"
+    width: 1920
+    height: 1080
+    fps: 30
+    frame_id: "camera_far_optical_frame"
+    topic_name: "/camera/far/image_raw"
+    description: "Far-view camera for long-range detection"
+    auto_reconnect: true
+    max_reconnect_attempts: 5
+    reconnect_interval_ms: 1000
+    max_consecutive_failures: 3
+
+  - id: "cam_mid"
+    type: "usb_camera"
+    device_id: 1
+    device_path: "/dev/video1"
+    width: 1280
+    height: 720
+    fps: 30
+    frame_id: "camera_mid_optical_frame"
+    topic_name: "/camera/mid/image_raw"
+    description: "Mid-view camera for medium-range detection"
+    auto_reconnect: true
+    max_reconnect_attempts: 5
+    reconnect_interval_ms: 1000
+    max_consecutive_failures: 3
+
+  - id: "cam_near"
+    type: "usb_camera"
+    device_id: 2
+    device_path: "/dev/video2"
+    width: 640
+    height: 480
+    fps: 30
+    frame_id: "camera_near_optical_frame"
+    topic_name: "/camera/near/image_raw"
+    description: "Near-view camera for close-range detection"
+    auto_reconnect: true
+    max_reconnect_attempts: 5
+    reconnect_interval_ms: 1000
+    max_consecutive_failures: 3
