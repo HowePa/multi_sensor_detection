@@ -10,33 +10,15 @@
 #include "inference/InferResult.h"
 
 InferenceNode::InferenceNode() : Node("inference_node") {
-    declare_parameter("task_name", "primary_object_detection");
     declare_parameter("input_topic", "/pipeline/main_perception_group/synced_bundle");
-    declare_parameter("input_camera_id", "cam_front");
-    declare_parameter("output_detections_topic", "/perception/primary_object_detection/detections");
-    declare_parameter("output_debug_topic", "/perception/primary_object_detection/debug_image");
-    declare_parameter("enable_debug_output", false);
     
-    declare_parameter("model.type", "yolov8_det");
-    declare_parameter("model.model_path", "/opt/system/models/yolov11s.engine");
-    declare_parameter("model.device", "GPU");
-    declare_parameter("model.confidence_threshold", 0.5);
-    
-    task_name_ = get_parameter("task_name").as_string();
     input_topic_ = get_parameter("input_topic").as_string();
-    input_camera_id_ = get_parameter("input_camera_id").as_string();
-    output_detections_topic_ = get_parameter("output_detections_topic").as_string();
-    output_debug_topic_ = get_parameter("output_debug_topic").as_string();
-    enable_debug_output_ = get_parameter("enable_debug_output").as_bool();
     
-    model_type_ = get_parameter("model.type").as_string();
-    model_path_ = get_parameter("model.model_path").as_string();
-    device_ = get_parameter("model.device").as_string();
-    confidence_threshold_ = get_parameter("model.confidence_threshold").as_double();
+    load_task_configs();
     
-    inference_publisher_ = create_publisher<message::msg::InferenceResult>(output_detections_topic_, 10);
-    if (enable_debug_output_) {
-        debug_image_publisher_ = create_publisher<sensor_msgs::msg::Image>(output_debug_topic_, 10);
+    if (!initialize_tasks()) {
+        RCLCPP_ERROR(get_logger(), "Failed to initialize inference tasks");
+        return;
     }
     
     bundle_subscriber_ = create_subscription<message::msg::SyncedSensorBundle>(
@@ -46,130 +28,274 @@ InferenceNode::InferenceNode() : Node("inference_node") {
         "~/switch_model", std::bind(&InferenceNode::switch_model_callback, this, 
         std::placeholders::_1, std::placeholders::_2));
     
-    if (!load_default_model()) {
-        RCLCPP_ERROR(get_logger(), "Failed to load default model");
-        return;
+    RCLCPP_INFO(get_logger(), "InferenceNode initialized with %zu tasks", task_configs_.size());
+    for (const auto& config : task_configs_) {
+        RCLCPP_INFO(get_logger(), "  Task: %s, Camera: %s, Model: %s", 
+                    config.task_name.c_str(), config.input_camera_id.c_str(), config.model_type.c_str());
     }
-    
-    RCLCPP_INFO(get_logger(), "InferenceNode initialized successfully");
-    RCLCPP_INFO(get_logger(), "Task: %s, Camera ID: %s", task_name_.c_str(), input_camera_id_.c_str());
-    RCLCPP_INFO(get_logger(), "Current model: %s, Device: %s", model_type_.c_str(), device_.c_str());
 }
 
 InferenceNode::~InferenceNode() {
-    if (current_model_) {
-        std::lock_guard<std::mutex> lock(model_mutex_);
-        current_model_->unload();
+    std::lock_guard<std::mutex> lock(model_mutex_);
+    for (auto& pair : models_) {
+        if (pair.second) {
+            pair.second->unload();
+        }
+    }
+    models_.clear();
+}
+
+void InferenceNode::load_task_configs() {
+    declare_parameter("tasks", std::vector<std::string>());
+    
+    auto task_names = get_parameter("tasks").as_string_array();
+    
+    if (task_names.empty()) {
+        RCLCPP_INFO(get_logger(), "No tasks parameter found, loading single task from legacy parameters");
+        
+        InferenceTaskConfig config;
+        declare_parameter("task_name", "primary_object_detection");
+        declare_parameter("input_camera_id", "cam_front");
+        declare_parameter("output_detections_topic", "/perception/primary_object_detection/detections");
+        declare_parameter("output_debug_topic", "/perception/primary_object_detection/debug_image");
+        declare_parameter("enable_debug_output", false);
+        declare_parameter("enabled", true);
+        
+        declare_parameter("model.type", "yolov8_det");
+        declare_parameter("model.model_path", "/opt/system/models/yolov11s.engine");
+        declare_parameter("model.device", "GPU");
+        declare_parameter("model.confidence_threshold", 0.5);
+        declare_parameter("model.iou_threshold", 0.4);
+        declare_parameter("model.input_width", 640);
+        declare_parameter("model.input_height", 640);
+        declare_parameter("model.class_names", std::vector<std::string>());
+        
+        config.task_name = get_parameter("task_name").as_string();
+        config.input_camera_id = get_parameter("input_camera_id").as_string();
+        config.output_detections_topic = get_parameter("output_detections_topic").as_string();
+        config.output_debug_topic = get_parameter("output_debug_topic").as_string();
+        config.enable_debug_output = get_parameter("enable_debug_output").as_bool();
+        config.enabled = true;
+        
+        config.model_type = get_parameter("model.type").as_string();
+        config.model_path = get_parameter("model.model_path").as_string();
+        config.device = get_parameter("model.device").as_string();
+        config.confidence_threshold = get_parameter("model.confidence_threshold").as_double();
+        config.iou_threshold = get_parameter("model.iou_threshold").as_double();
+        config.input_width = get_parameter("model.input_width").as_int();
+        config.input_height = get_parameter("model.input_height").as_int();
+        config.class_names = get_parameter("model.class_names").as_string_array();
+        
+        task_configs_.push_back(config);
+        return;
+    }
+    
+    for (const auto& task_name : task_names) {
+        InferenceTaskConfig config;
+        config.task_name = task_name;
+        
+        std::string prefix = "tasks." + task_name;
+        
+        declare_parameter(prefix + ".input_camera_id", "cam_front");
+        declare_parameter(prefix + ".output_detections_topic", "/perception/" + task_name + "/detections");
+        declare_parameter(prefix + ".output_debug_topic", "/perception/" + task_name + "/debug_image");
+        declare_parameter(prefix + ".enable_debug_output", false);
+        declare_parameter(prefix + ".enabled", true);
+        
+        declare_parameter(prefix + ".model.type", "yolov8_det");
+        declare_parameter(prefix + ".model.model_path", "/opt/system/models/yolov11s.engine");
+        declare_parameter(prefix + ".model.device", "GPU");
+        declare_parameter(prefix + ".model.confidence_threshold", 0.5);
+        declare_parameter(prefix + ".model.iou_threshold", 0.4);
+        declare_parameter(prefix + ".model.input_width", 640);
+        declare_parameter(prefix + ".model.input_height", 640);
+        declare_parameter(prefix + ".model.class_names", std::vector<std::string>());
+        
+        config.input_camera_id = get_parameter(prefix + ".input_camera_id").as_string();
+        config.output_detections_topic = get_parameter(prefix + ".output_detections_topic").as_string();
+        config.output_debug_topic = get_parameter(prefix + ".output_debug_topic").as_string();
+        config.enable_debug_output = get_parameter(prefix + ".enable_debug_output").as_bool();
+        config.enabled = get_parameter(prefix + ".enabled").as_bool();
+        
+        config.model_type = get_parameter(prefix + ".model.type").as_string();
+        config.model_path = get_parameter(prefix + ".model.model_path").as_string();
+        config.device = get_parameter(prefix + ".model.device").as_string();
+        config.confidence_threshold = get_parameter(prefix + ".model.confidence_threshold").as_double();
+        config.iou_threshold = get_parameter(prefix + ".model.iou_threshold").as_double();
+        config.input_width = get_parameter(prefix + ".model.input_width").as_int();
+        config.input_height = get_parameter(prefix + ".model.input_height").as_int();
+        config.class_names = get_parameter(prefix + ".model.class_names").as_string_array();
+        
+        task_configs_.push_back(config);
+        RCLCPP_INFO(get_logger(), "Loaded task config: %s for camera %s", 
+                    config.task_name.c_str(), config.input_camera_id.c_str());
     }
 }
 
-bool InferenceNode::load_default_model() {
-    return switch_model(model_type_, model_path_, device_);
+bool InferenceNode::initialize_tasks() {
+    for (const auto& config : task_configs_) {
+        if (!config.enabled) {
+            RCLCPP_INFO(get_logger(), "Task %s is disabled, skipping", config.task_name.c_str());
+            continue;
+        }
+        
+        inference_publishers_[config.task_name] = 
+            create_publisher<message::msg::InferenceResult>(config.output_detections_topic, 10);
+        
+        if (config.enable_debug_output) {
+            debug_publishers_[config.task_name] = 
+                create_publisher<sensor_msgs::msg::Image>(config.output_debug_topic, 10);
+        }
+        
+        if (!load_model_for_task(config)) {
+            RCLCPP_ERROR(get_logger(), "Failed to load model for task: %s", config.task_name.c_str());
+            return false;
+        }
+    }
+    
+    return !task_configs_.empty();
 }
 
-bool InferenceNode::switch_model(const std::string& model_type, const std::string& model_path, const std::string& device) {
+bool InferenceNode::load_model_for_task(const InferenceTaskConfig& config) {
     std::lock_guard<std::mutex> lock(model_mutex_);
     
-    if (current_model_) {
-        current_model_->unload();
-        current_model_.reset();
-    }
-    
-    current_model_ = ModelFactory::create_model(model_type);
-    if (!current_model_) {
-        RCLCPP_ERROR(get_logger(), "Failed to create model instance for type: %s", model_type.c_str());
+    auto model = ModelFactory::create_model(config.model_type);
+    if (!model) {
+        RCLCPP_ERROR(get_logger(), "Failed to create model instance for type: %s", config.model_type.c_str());
         return false;
     }
     
-    current_model_->set_conf_thresh(confidence_threshold_);
+    model->set_conf_thresh(config.confidence_threshold);
     
-    if (!current_model_->load(model_path, device)) {
-        RCLCPP_ERROR(get_logger(), "Failed to load model from: %s", model_path.c_str());
-        current_model_.reset();
+    if (!model->load(config.model_path, config.device)) {
+        RCLCPP_ERROR(get_logger(), "Failed to load model from: %s", config.model_path.c_str());
         return false;
     }
     
-    model_type_ = model_type;
-    model_path_ = model_path;
-    device_ = device;
+    models_[config.task_name] = std::move(model);
     
-    RCLCPP_INFO(get_logger(), "Successfully switched to model: %s on device: %s", model_type.c_str(), device.c_str());
+    RCLCPP_INFO(get_logger(), "Loaded model %s for task %s on device %s", 
+                config.model_type.c_str(), config.task_name.c_str(), config.device.c_str());
     return true;
+}
+
+int InferenceNode::find_camera_index(const message::msg::SyncedSensorBundle::SharedPtr bundle_msg,
+                                      const std::string& camera_id) {
+    for (size_t i = 0; i < bundle_msg->camera_ids.size(); ++i) {
+        if (bundle_msg->camera_ids[i] == camera_id) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+void InferenceNode::bundle_callback(const message::msg::SyncedSensorBundle::SharedPtr bundle_msg) {
+    std::map<std::string, cv::Mat> camera_images;
+    
+    for (const auto& config : task_configs_) {
+        if (!config.enabled) {
+            continue;
+        }
+        
+        int image_idx = find_camera_index(bundle_msg, config.input_camera_id);
+        if (image_idx < 0) {
+            RCLCPP_DEBUG(get_logger(), "Camera ID '%s' not found in bundle for task '%s'", 
+                        config.input_camera_id.c_str(), config.task_name.c_str());
+            continue;
+        }
+        
+        cv::Mat input_image;
+        try {
+            input_image = cv_bridge::toCvCopy(bundle_msg->images[image_idx], 
+                                              sensor_msgs::image_encodings::BGR8)->image;
+        } catch (cv_bridge::Exception& e) {
+            RCLCPP_ERROR(get_logger(), "cv_bridge exception for task %s: %s", 
+                        config.task_name.c_str(), e.what());
+            continue;
+        }
+        
+        process_task(config, input_image, bundle_msg->header);
+    }
+}
+
+void InferenceNode::process_task(const InferenceTaskConfig& config, 
+                                  const cv::Mat& image,
+                                  const std_msgs::msg::Header& header) {
+    std::shared_ptr<InferResult> result;
+    {
+        std::lock_guard<std::mutex> lock(model_mutex_);
+        
+        auto it = models_.find(config.task_name);
+        if (it == models_.end() || !it->second || !it->second->is_loaded()) {
+            RCLCPP_WARN(get_logger(), "No model loaded for task: %s", config.task_name.c_str());
+            return;
+        }
+        
+        result = it->second->infer(image);
+    }
+    
+    if (!result) {
+        RCLCPP_ERROR(get_logger(), "Inference failed for task: %s", config.task_name.c_str());
+        return;
+    }
+    
+    publish_inference_result(result, config, header);
+    
+    if (config.enable_debug_output) {
+        auto debug_pub_it = debug_publishers_.find(config.task_name);
+        if (debug_pub_it != debug_publishers_.end()) {
+            publish_debug_image(image, result, config);
+        }
+    }
 }
 
 void InferenceNode::switch_model_callback(const std::shared_ptr<inference::srv::SwitchModel::Request> request,
                                           const std::shared_ptr<inference::srv::SwitchModel::Response> response) {
-    RCLCPP_INFO(get_logger(), "Received switch model request: type=%s, path=%s, device=%s", 
-                request->model_type.c_str(), request->model_path.c_str(), request->device.c_str());
+    std::string task_name = request->task_name;
+    if (task_name.empty() && !task_configs_.empty()) {
+        task_name = task_configs_[0].task_name;
+    }
     
-    bool success = switch_model(request->model_type, request->model_path, request->device);
+    RCLCPP_INFO(get_logger(), "Received switch model request for task %s: type=%s, path=%s, device=%s", 
+                task_name.c_str(), request->model_type.c_str(), 
+                request->model_path.c_str(), request->device.c_str());
+    
+    auto it = std::find_if(task_configs_.begin(), task_configs_.end(),
+                           [&task_name](const InferenceTaskConfig& c) { return c.task_name == task_name; });
+    
+    if (it == task_configs_.end()) {
+        response->success = false;
+        response->message = "Task not found: " + task_name;
+        RCLCPP_ERROR(get_logger(), "%s", response->message.c_str());
+        return;
+    }
+    
+    it->model_type = request->model_type;
+    it->model_path = request->model_path;
+    it->device = request->device;
+    
+    bool success = load_model_for_task(*it);
     
     response->success = success;
     if (success) {
-        response->message = "Successfully switched to model: " + request->model_type;
+        response->message = "Successfully switched to model: " + request->model_type + " for task: " + task_name;
     } else {
-        response->message = "Failed to switch to model: " + request->model_type;
+        response->message = "Failed to switch to model: " + request->model_type + " for task: " + task_name;
     }
     
     RCLCPP_INFO(get_logger(), "Switch model response: success=%s, message=%s", 
                 success ? "true" : "false", response->message.c_str());
 }
 
-void InferenceNode::bundle_callback(const message::msg::SyncedSensorBundle::SharedPtr bundle_msg) {
-    int image_idx = -1;
-    for (size_t i = 0; i < bundle_msg->camera_ids.size(); ++i) {
-        if (bundle_msg->camera_ids[i] == input_camera_id_) {
-            image_idx = static_cast<int>(i);
-            break;
-        }
-    }
-    
-    if (image_idx < 0) {
-        RCLCPP_WARN(get_logger(), "Camera ID '%s' not found in bundle with %zu cameras", 
-                    input_camera_id_.c_str(), bundle_msg->camera_ids.size());
-        return;
-    }
-    
-    cv::Mat input_image;
-    try {
-        input_image = cv_bridge::toCvCopy(bundle_msg->images[image_idx], 
-                                          sensor_msgs::image_encodings::BGR8)->image;
-    } catch (cv_bridge::Exception& e) {
-        RCLCPP_ERROR(get_logger(), "cv_bridge exception: %s", e.what());
-        return;
-    }
-    
-    std::shared_ptr<InferResult> result;
-    {
-        std::lock_guard<std::mutex> lock(model_mutex_);
-        if (!current_model_ || !current_model_->is_loaded()) {
-            RCLCPP_WARN(get_logger(), "No model loaded, skipping inference");
-            return;
-        }
-        
-        result = current_model_->infer(input_image);
-    }
-    
-    if (!result) {
-        RCLCPP_ERROR(get_logger(), "Inference failed");
-        return;
-    }
-    
-    publish_inference_result(result, bundle_msg->header);
-    
-    if (enable_debug_output_ && debug_image_publisher_) {
-        publish_debug_image(input_image, result);
-    }
-}
-
 void InferenceNode::publish_inference_result(const std::shared_ptr<InferResult>& result, 
+                                              const InferenceTaskConfig& config,
                                               const std_msgs::msg::Header& header) {
     auto inference_msg = message::msg::InferenceResult();
     inference_msg.header = header;
     inference_msg.model_type = result->model_type;
-    inference_msg.task_name = task_name_;
+    inference_msg.task_name = config.task_name;
     inference_msg.infer_time_ms = result->infer_time;
-    inference_msg.source_camera_id = input_camera_id_;
+    inference_msg.source_camera_id = config.input_camera_id;
     
     inference_msg.detections.header = header;
     
@@ -177,7 +303,7 @@ void InferenceNode::publish_inference_result(const std::shared_ptr<InferResult>&
         auto det_result = std::dynamic_pointer_cast<DetResult>(result);
         if (det_result) {
             for (const auto& bbox : det_result->bboxes) {
-                if (bbox.confidence < confidence_threshold_) {
+                if (bbox.confidence < config.confidence_threshold) {
                     continue;
                 }
                 
@@ -201,7 +327,7 @@ void InferenceNode::publish_inference_result(const std::shared_ptr<InferResult>&
         auto pose_result = std::dynamic_pointer_cast<PoseResult>(result);
         if (pose_result) {
             for (const auto& pose : pose_result->poses) {
-                if (pose.confidence < confidence_threshold_) {
+                if (pose.confidence < config.confidence_threshold) {
                     continue;
                 }
                 
@@ -248,17 +374,22 @@ void InferenceNode::publish_inference_result(const std::shared_ptr<InferResult>&
         }
     }
     
-    inference_publisher_->publish(inference_msg);
+    auto pub_it = inference_publishers_.find(config.task_name);
+    if (pub_it != inference_publishers_.end()) {
+        pub_it->second->publish(inference_msg);
+    }
 }
 
-void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_ptr<InferResult>& result) {
+void InferenceNode::publish_debug_image(const cv::Mat& image, 
+                                         const std::shared_ptr<InferResult>& result,
+                                         const InferenceTaskConfig& config) {
     cv::Mat debug_image = image.clone();
     
     if (result->model_type == "yolov8_det") {
         auto det_result = std::dynamic_pointer_cast<DetResult>(result);
         if (det_result) {
             for (const auto& bbox : det_result->bboxes) {
-                if (bbox.confidence < confidence_threshold_) {
+                if (bbox.confidence < config.confidence_threshold) {
                     continue;
                 }
                 
@@ -274,7 +405,7 @@ void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_
         auto pose_result = std::dynamic_pointer_cast<PoseResult>(result);
         if (pose_result) {
             for (const auto& pose : pose_result->poses) {
-                if (pose.confidence < confidence_threshold_) {
+                if (pose.confidence < config.confidence_threshold) {
                     continue;
                 }
                 
@@ -307,5 +438,8 @@ void InferenceNode::publish_debug_image(const cv::Mat& image, const std::shared_
     sensor_msgs::msg::Image::SharedPtr img_msg = cv_bridge::CvImage(
         std_msgs::msg::Header(), sensor_msgs::image_encodings::BGR8, debug_image).toImageMsg();
     
-    debug_image_publisher_->publish(*img_msg);
+    auto pub_it = debug_publishers_.find(config.task_name);
+    if (pub_it != debug_publishers_.end()) {
+        pub_it->second->publish(*img_msg);
+    }
 }

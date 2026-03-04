@@ -14,6 +14,7 @@ find_package(vision_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SyncedSensorBundle.msg"
   "msg/Alert.msg"
+  "msg/AlertArray.msg"
   "msg/Pose2D.msg"
   "msg/InferenceResult.msg"
   DEPENDENCIES sensor_msgs std_msgs vision_msgs

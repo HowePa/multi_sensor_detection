@@ -12,45 +12,69 @@
 #include <memory>
 #include <string>
 #include <mutex>
+#include <vector>
+#include <map>
 #include "BaseModel.h"
 #include "ModelFactory.h"
 #include "InferResult.h"
 
+struct InferenceTaskConfig {
+    std::string task_name;
+    std::string input_camera_id;
+    std::string output_detections_topic;
+    std::string output_debug_topic;
+    bool enable_debug_output;
+    bool enabled;
+    
+    std::string model_type;
+    std::string model_path;
+    std::string device;
+    float confidence_threshold;
+    float iou_threshold;
+    int input_width;
+    int input_height;
+    std::vector<std::string> class_names;
+};
+
 class InferenceNode : public rclcpp::Node {
 private:
     rclcpp::Subscription<message::msg::SyncedSensorBundle>::SharedPtr bundle_subscriber_;
-    rclcpp::Publisher<message::msg::InferenceResult>::SharedPtr inference_publisher_;
-    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr debug_image_publisher_;
     rclcpp::Service<inference::srv::SwitchModel>::SharedPtr switch_model_service_;
     
-    std::unique_ptr<BaseModel> current_model_;
-    std::mutex model_mutex_;
+    std::vector<InferenceTaskConfig> task_configs_;
+    std::map<std::string, std::unique_ptr<BaseModel>> models_;
+    std::map<std::string, rclcpp::Publisher<message::msg::InferenceResult>::SharedPtr> inference_publishers_;
+    std::map<std::string, rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr> debug_publishers_;
     
-    std::string task_name_;
     std::string input_topic_;
-    std::string input_camera_id_;
-    std::string output_detections_topic_;
-    std::string output_debug_topic_;
-    bool enable_debug_output_;
-    
-    std::string model_type_;
-    std::string model_path_;
-    std::string device_;
-    float confidence_threshold_;
+    std::mutex model_mutex_;
 
 public:
     InferenceNode();
     ~InferenceNode();
 
 private:
+    void load_task_configs();
+    bool initialize_tasks();
+    bool load_model_for_task(const InferenceTaskConfig& config);
+    
     void bundle_callback(const message::msg::SyncedSensorBundle::SharedPtr bundle_msg);
+    void process_task(const InferenceTaskConfig& config, 
+                      const cv::Mat& image,
+                      const std_msgs::msg::Header& header);
+    
     void switch_model_callback(const std::shared_ptr<inference::srv::SwitchModel::Request> request,
                                const std::shared_ptr<inference::srv::SwitchModel::Response> response);
     
-    bool load_default_model();
-    bool switch_model(const std::string& model_type, const std::string& model_path, const std::string& device);
-    void publish_inference_result(const std::shared_ptr<InferResult>& result, const std_msgs::msg::Header& header);
-    void publish_debug_image(const cv::Mat& image, const std::shared_ptr<InferResult>& result);
+    void publish_inference_result(const std::shared_ptr<InferResult>& result, 
+                                   const InferenceTaskConfig& config,
+                                   const std_msgs::msg::Header& header);
+    void publish_debug_image(const cv::Mat& image, 
+                             const std::shared_ptr<InferResult>& result,
+                             const InferenceTaskConfig& config);
+    
+    int find_camera_index(const message::msg::SyncedSensorBundle::SharedPtr bundle_msg,
+                          const std::string& camera_id);
 };
 
-#endif // INFERENCE_NODE_H
+#endif

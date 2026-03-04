@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>alert</name>
-  <version>0.0.0</version>
+  <version>0.1.0</version>
   <description>Alert rule engine package for generating alerts based on detection results and sensor status</description>
   <maintainer email="howepa@example.com">howepa</maintainer>
   <license>Apache License 2.0</license>
@@ -14,12 +14,23 @@
   <build_depend>vision_msgs</build_depend>
   <build_depend>diagnostic_msgs</build_depend>
   <build_depend>std_msgs</build_depend>
+  <build_depend>message</build_depend>
+  <build_depend>std_srvs</build_depend>
+  <build_depend>visualization_msgs</build_depend>
+  <build_depend>yaml-cpp</build_depend>
 
   <exec_depend>rclcpp</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>vision_msgs</exec_depend>
   <exec_depend>diagnostic_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>message</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

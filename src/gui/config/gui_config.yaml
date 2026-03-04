@@ -1,0 +1,61 @@
+system:
+  name: "RTDetection System"
+  language: "zh-CN"
+  refresh_interval: 30
+  alert_sound: "default"
+  theme: "dark"
+
+model:
+  type: "yolov8_det"
+  path: "/opt/system/models/yolov11s.engine"
+  device: "GPU"
+  precision: "FP16"
+  batch_size: 1
+  confidence_threshold: 0.5
+
+alert:
+  enabled: true
+  anti_shake_window_ms: 500
+  suppress_repeat: true
+  repeat_interval_sec: 60
+
+storage:
+  database_path: "/opt/system/data/audit/audit_log.db"
+  evidence_path: "/opt/system/data/audit/evidence/"
+  max_retention_days: 30
+  max_storage_mb: 10240
+  auto_cleanup: true
+
+# 视频通道配置 - 支持多路摄像头显示
+video_channels:
+  - camera_id: "cam_front"
+    name: "前置摄像头"
+    resolution: "1080p"
+    fps: 30
+    rendered_topic: "/visualization/cam_front/rendered"
+    inference_topic: "/perception/cam_front/detections"
+    enabled: true
+    
+  - camera_id: "cam_virtual_1"
+    name: "虚拟摄像头1"
+    resolution: "720p"
+    fps: 30
+    rendered_topic: "/visualization/cam_virtual_1/rendered"
+    inference_topic: "/perception/cam_virtual_1/detections"
+    enabled: true
+    
+  - camera_id: "cam_virtual_2"
+    name: "虚拟摄像头2"
+    resolution: "720p"
+    fps: 30
+    rendered_topic: "/visualization/cam_virtual_2/rendered"
+    inference_topic: "/perception/cam_virtual_2/detections"
+    enabled: true
+
+# 系统话题配置
+topics:
+  sync_status: "/system/sync_status"
+  gps: "/sensors/gps_virtual/fix"
+  alerts: "/system/alerts"
+  alerts_array: "/system/alerts_array"
+  diagnostics: "/system/renderer_status"

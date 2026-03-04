@@ -1,28 +1,73 @@
-# 审计日志系统配置
+# ==============================================================================
+# 审计日志系统配置 (Audit Logger Configuration)
+# ==============================================================================
+# 本配置文件定义审计日志系统的参数配置
+# 通过 alert_audit_bringup.launch.py 加载使用
+#
+# 使用方式:
+#   ros2 launch startup alert_audit_bringup.launch.py \
+#       audit_config:=/path/to/custom_audit.yaml
+# ==============================================================================
+
 audit_logger:
   ros__parameters:
-    # 存储配置
+    
+    # ============================================================================
+    # 存储配置 (Storage)
+    # ============================================================================
+    #   - type: 存储类型，目前支持 "sqlite"
+    #   - database_path: 数据库文件路径
+    #   - evidence_root_path: 证据文件存储根目录
+    #   - evidence_image_format: 证据图像格式，支持 "jpg", "png"
+    #   - evidence_image_quality: 图像压缩质量 (1-100)，仅对jpg有效
+    # ============================================================================
     storage:
       type: "sqlite"
-      database_path: "/opt/system/data/audit/audit_log.db"
-      evidence_root_path: "/opt/system/data/audit/evidence/"
+      database_path: "/home/howepa/multi_sensor_detection/tmp/data/audit/audit_log.db"
+      evidence_root_path: "/home/howepa/multi_sensor_detection/tmp/data/audit/evidence/"
       evidence_image_format: "jpg"
       evidence_image_quality: 85
 
-    # 日志轮转配置
+    # ============================================================================
+    # 日志轮转配置 (Rotation)
+    # ============================================================================
+    # 自动清理旧日志以控制存储空间
+    #   - enable_auto_rotation: 是否启用自动轮转
+    #   - max_retention_days: 最大保留天数，超过此天数的记录将被删除
+    #   - max_storage_size_mb: 最大存储空间 (MB)，超过此大小将触发清理
+    #   - rotation_check_interval_s: 轮转检查间隔 (秒)
+    # ============================================================================
     rotation:
       enable_auto_rotation: true
       max_retention_days: 30
       max_storage_size_mb: 10240
       rotation_check_interval_s: 3600
 
-    # 数据安全配置
+    # ============================================================================
+    # 数据安全配置 (Security)
+    # ============================================================================
+    # 确保审计日志的完整性和不可篡改性
+    #   - enable_hash_check: 是否启用哈希校验
+    #   - hash_algorithm: 哈希算法，支持 "md5", "sha256", "sha512"
+    #   - read_only_after_write: 写入后是否设为只读
+    # ============================================================================
     security:
       enable_hash_check: true
       hash_algorithm: "sha256"
       read_only_after_write: true
 
-    # 告警级别存储配置
+    # ============================================================================
+    # 告警级别存储配置 (Level Config)
+    # ============================================================================
+    # 根据告警级别控制存储行为
+    #   - min_storage_level: 最小存储级别，>=此级别的告警才会记录到数据库
+    #   - min_evidence_level: 最小证据级别，>=此级别的告警才会保存证据图像
+    #
+    # 告警级别说明:
+    #   1 = 信息 (INFO)
+    #   2 = 警告 (WARNING)
+    #   3 = 严重 (CRITICAL)
+    # ============================================================================
     level_config:
       min_storage_level: 1
       min_evidence_level: 2

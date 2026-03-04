@@ -1,0 +1,20 @@
+storage:
+  database_path: "/opt/system/data/audit/audit_log.db"
+  evidence_root_path: "/opt/system/data/audit/evidence/"
+  image_format: "jpg"
+  image_quality: 85
+  read_only_after_write: true
+  enable_hash_check: true
+
+rotation:
+  enable_auto_rotation: true
+  max_retention_days: 30
+  max_storage_size_mb: 10240
+  rotation_check_interval_s: 3600
+
+level_config:
+  min_storage_level: 1
+  min_evidence_level: 2
+
+image_sources:
+  - "/sensors/cam_front/image_raw"

@@ -2,8 +2,8 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>logger</name>
-  <version>0.0.0</version>
-  <description>Audit logger package for storing alerts and evidence</description>
+  <version>0.1.0</version>
+  <description>Audit logger package for storing alerts and evidence with chain hash verification</description>
   <maintainer email="howepa@example.com">howepa</maintainer>
   <license>Apache License 2.0</license>
 
@@ -15,6 +15,8 @@
   <build_depend>sqlite3</build_depend>
   <build_depend>cv_bridge</build_depend>
   <build_depend>opencv2</build_depend>
+  <build_depend>message</build_depend>
+  <build_depend>std_srvs</build_depend>
 
   <exec_depend>rclcpp</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
@@ -22,6 +24,12 @@
   <exec_depend>sqlite3</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>opencv2</exec_depend>
+  <exec_depend>message</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

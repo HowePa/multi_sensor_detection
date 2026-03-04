@@ -1,0 +1,109 @@
+renderers:
+  detection:
+    enabled: true
+    priority: 10
+    bounding_box:
+      enabled: true
+      line_width: 2
+      fill: false
+      fill_alpha: 0.3
+    label:
+      enabled: true
+      font_scale: 0.6
+      font_thickness: 2
+      show_confidence: true
+      show_track_id: false
+      background_padding: 5
+      
+  pose:
+    enabled: true
+    priority: 20
+    skeleton:
+      enabled: true
+      line_width: 2
+    keypoints:
+      enabled: true
+      radius: 4
+      show_ids: false
+      
+  overlay:
+    enabled: true
+    priority: 100
+    timestamp:
+      enabled: true
+      format: "%Y-%m-%d %H:%M:%S"
+      position_x: 10
+      position_y: 30
+    fps:
+      enabled: true
+      position_x: 10
+      position_y: 60
+    gps:
+      enabled: true
+      position_x: 10
+      position_y: 90
+      show_altitude: true
+    alert_overlay:
+      enabled: true
+      max_display: 5
+      display_duration_s: 30
+      position_x: 10
+      position_y: 120
+      line_height: 25
+    statistics:
+      enabled: true
+      position_x: 10
+      position_y: 150
+      
+  roi:
+    enabled: true
+    priority: 5
+    line_width: 2
+    show_labels: true
+    alpha: 0.5
+
+colors:
+  default:
+    r: 255
+    g: 255
+    b: 255
+  classes:
+    person:
+      r: 0
+      g: 255
+      b: 0
+    car:
+      r: 255
+      g: 0
+      b: 0
+    truck:
+      r: 0
+      g: 0
+      b: 255
+    bicycle:
+      r: 255
+      g: 255
+      b: 0
+    motorcycle:
+      r: 255
+      g: 0
+      b: 255
+    bus:
+      r: 0
+      g: 255
+      b: 255
+    dog:
+      r: 128
+      g: 0
+      b: 128
+    cat:
+      r: 0
+      g: 128
+      b: 128
+
+topics:
+  image: "/sensors/cam_front/image_raw"
+  inference: "/perception/primary_object_detection/detections"
+  gps: "/sensors/gps_primary/fix"
+  alerts: "/system/alerts"
+  output: "/visualization/rendered_image"

@@ -23,7 +23,7 @@ ament_export_dependencies(rosidl_default_runtime)
 
 include_directories(include)
 
-add_library(inference_lib 
+add_library(inference_lib SHARED
   src/InferenceNode.cpp 
   src/Yolov26mPoseModel.cpp 
   src/YOLOv8DetModel.cpp
@@ -46,9 +46,13 @@ add_executable(inference_main src/inference_main.cpp)
 
 target_link_libraries(inference_main inference_lib)
 
-install(TARGETS
-  inference_main
-  inference_lib
+install(TARGETS inference_lib
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
+
+install(TARGETS inference_main
   DESTINATION lib/${PROJECT_NAME}
 )
 

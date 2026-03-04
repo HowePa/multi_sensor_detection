@@ -1,0 +1,68 @@
+rules:
+  - id: "rule_person_intrusion"
+    enabled: true
+    description: "检测到人员入侵警戒区域"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "person"
+    min_confidence: 0.7
+    roi: [200, 200, 1520, 680]
+    min_target_count: 1
+    alert_level: "ERROR"
+    alert_category: "INTRUSION"
+    capture_evidence: true
+    alert_description: "前端摄像头检测到人员进入警戒区域"
+
+  - id: "rule_camera_offline"
+    enabled: true
+    description: "摄像头设备离线"
+    source_task: ""
+    source_sensor: ""
+    class_name: ""
+    min_confidence: 0.0
+    min_target_count: 0
+    alert_level: "CRITICAL"
+    alert_category: "DEVICE_FAULT"
+    capture_evidence: false
+    alert_description: "摄像头设备连接异常，已离线"
+
+  - id: "rule_car_detection"
+    enabled: true
+    description: "检测到车辆"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "car"
+    min_confidence: 0.8
+    min_target_count: 1
+    alert_level: "INFO"
+    alert_category: "VEHICLE"
+    capture_evidence: false
+    alert_description: "前端摄像头检测到车辆"
+
+  - id: "rule_truck_detection"
+    enabled: true
+    description: "检测到卡车"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "truck"
+    min_confidence: 0.75
+    roi: [0, 0, 1920, 1080]
+    min_target_count: 1
+    alert_level: "WARNING"
+    alert_category: "VEHICLE"
+    capture_evidence: false
+    alert_description: "前端摄像头检测到卡车"
+
+  - id: "rule_multi_person"
+    enabled: false
+    description: "检测到多人聚集"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "person"
+    min_confidence: 0.6
+    roi: [100, 100, 1720, 880]
+    min_target_count: 3
+    alert_level: "WARNING"
+    alert_category: "CROWD"
+    capture_evidence: true
+    alert_description: "前端摄像头检测到多人聚集，请注意"

@@ -1,41 +1,80 @@
-# 告警规则引擎配置
-alert_rules:
-  ros__parameters:
-    # 全局配置
-    global:
-      enable_alert: true
-      anti_shake_window_ms: 500
-      suppress_repeat_alert: true
-      repeat_alert_interval_s: 60
+# ==============================================================================
+# 告警规则引擎配置 (Alert Rules Configuration)
+# ==============================================================================
+# 本配置文件定义告警规则引擎的参数和规则
+# 通过 alert_audit_bringup.launch.py 加载使用
+#
+# 使用方式:
+#   ros2 launch startup alert_audit_bringup.launch.py \
+#       alert_config:=/path/to/custom_alert_rules.yaml
+#
+# 规则配置说明:
+#   - id: 规则唯一标识符
+#   - enabled: 是否启用该规则
+#   - description: 规则描述
+#   - source_task: 推理任务名称
+#   - source_sensor: 传感器ID
+#   - class_name: 目标类别名称 (如 "person", "car")
+#   - min_confidence: 最小置信度阈值
+#   - roi: 感兴趣区域 [x1, y1, x2, y2]，只检测此区域内的目标
+#   - min_target_count: 最小目标数量，达到此数量才触发告警
+#   - alert_level: 告警级别 ("INFO", "WARNING", "ERROR", "CRITICAL")
+#   - alert_category: 告警类别 (如 "INTRUSION", "DEVICE_FAULT")
+#   - capture_evidence: 是否捕获证据 (保存图像)
+#   - alert_description: 告警描述文本
+# ==============================================================================
 
-    # 规则列表
-    rules:
-      - id: "rule_person_intrusion"
-        enabled: true
-        description: "检测到人员入侵警戒区域"
-        source_task: "primary_object_detection"
-        source_sensor: "cam_front"
+rules:
+  - id: "rule_person_intrusion"
+    enabled: true
+    description: "检测到人员入侵警戒区域"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "person"
+    min_confidence: 0.7
+    roi: [200, 200, 1720, 880]
+    min_target_count: 1
+    alert_level: "WARNING"
+    alert_category: "INTRUSION"
+    capture_evidence: true
+    alert_description: "前端摄像头检测到人员进入警戒区域"
 
-        # 触发条件
-        condition:
-          class_name: "person"
-          min_confidence: 0.7
-          in_roi: [200, 200, 1720, 880]
-          min_target_count: 1
+  - id: "rule_camera_offline"
+    enabled: true
+    description: "摄像头设备离线"
+    source_task: ""
+    source_sensor: ""
+    class_name: ""
+    min_confidence: 0.0
+    min_target_count: 0
+    alert_level: "CRITICAL"
+    alert_category: "DEVICE_FAULT"
+    capture_evidence: false
+    alert_description: "摄像头设备连接异常，已离线"
 
-        # 告警配置
-        alert_level: 2
-        alert_category: "INTRUSION"
-        capture_evidence: true
-        alert_description: "前端摄像头检测到人员进入警戒区域"
+  - id: "rule_car_detection"
+    enabled: true
+    description: "检测到车辆"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "car"
+    min_confidence: 0.8
+    min_target_count: 1
+    alert_level: "INFO"
+    alert_category: "VEHICLE"
+    capture_evidence: false
+    alert_description: "前端摄像头检测到车辆"
 
-      - id: "rule_camera_offline"
-        enabled: true
-        description: "摄像头设备离线"
-        source_node: "sensor_hub_camera"
-        condition:
-          device_status: "offline"
-        alert_level: 3
-        alert_category: "DEVICE_FAULT"
-        capture_evidence: false
-        alert_description: "摄像头设备连接异常，已离线"
+  - id: "rule_truck_detection"
+    enabled: true
+    description: "检测到卡车"
+    source_task: "primary_object_detection"
+    source_sensor: "cam_front"
+    class_name: "truck"
+    min_confidence: 0.75
+    roi: [0, 0, 1920, 1080]
+    min_target_count: 1
+    alert_level: "WARNING"
+    alert_category: "VEHICLE"
+    capture_evidence: false
+    alert_description: "前端摄像头检测到卡车"

@@ -1,71 +1,81 @@
 #ifndef MAIN_WINDOW_HPP
 #define MAIN_WINDOW_HPP
 
-#include <QMainWindow>
-#include <QWidget>
-#include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QPushButton>
 #include <QLabel>
-#include <QTreeWidget>
+#include <QMainWindow>
+#include <QPushButton>
 #include <QStackedWidget>
-#include <QTimer>
 #include <QStatusBar>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <QWidget>
 
-#include "MonitorModule.hpp"
-#include "StatsModule.hpp"
-#include "LogsModule.hpp"
-#include "SettingsModule.hpp"
+#include "gui/modules/MonitorModule.hpp"
+#include "gui/modules/AlertModule.hpp"
+#include "gui/modules/AuditLogModule.hpp"
+#include "gui/modules/StatsModule.hpp"
+#include "gui/modules/SettingsModule.hpp"
 
-class MainWindow : public QMainWindow
-{
-    Q_OBJECT
+class MainWindow : public QMainWindow {
+  Q_OBJECT
 
 public:
-    MainWindow(QWidget *parent = nullptr);
-    ~MainWindow();
+  MainWindow(QWidget *parent = nullptr);
+  ~MainWindow();
 
 private slots:
-    void updateCurrentTime();
+  void updateCurrentTime();
+  void onAlertCountChanged(int total, int pending);
+  void onSyncStatusChanged(bool isSyncing);
+  void onGpsUpdated(double lat, double lon, double alt, double speed,
+                    double heading);
+  void onConnectionStatusChanged(bool connected);
+  void onViewEvidenceRequested(QString alertId, QString evidencePath);
 
 private:
-    void setupUI();
-    void setupNavigation();
-    void setupContentArea();
-    void setupStatusBar();
-    QToolButton* createNavButton(const QString &lightIconPath, const QString &darkIconPath, const QString &text);
+  void setupUI();
+  void setupStatusBar();
+  void setupNavigation();
+  void setupContentArea();
+  void setupROSConnections();
 
-    // Mouse event handlers for window dragging
-    void mousePressEvent(QMouseEvent *event) override;
-    void mouseMoveEvent(QMouseEvent *event) override;
-    void mouseReleaseEvent(QMouseEvent *event) override;
+  QToolButton *createNavButton(const QString &lightIconPath,
+                               const QString &darkIconPath,
+                               const QString &text);
 
-    QWidget *centralWidget;
-    QVBoxLayout *mainLayout;
-    QTreeWidget *navigationTree;
-    QStackedWidget *contentStack;
+  void mousePressEvent(QMouseEvent *event) override;
+  void mouseMoveEvent(QMouseEvent *event) override;
+  void mouseReleaseEvent(QMouseEvent *event) override;
 
-    QWidget *statusBar;
-    QWidget *navPanel;
+  QWidget *centralWidget;
+  QVBoxLayout *mainLayout;
+  QTreeWidget *navigationTree;
+  QStackedWidget *contentStack;
 
-    // Status labels
-    QLabel *statusLabel;
-    QLabel *timeLabel;
-    QLabel *alertLabel;
+  QWidget *statusBarWidget;
+  QWidget *navPanel;
 
-    // Modules
-    MonitorModule *monitorModule;
-    StatsModule *statsModule;
-    LogsModule *logsModule;
-    SettingsModule *settingsModule;
+  QLabel *statusLabel;
+  QLabel *timeLabel;
+  QLabel *alertLabel;
+  QLabel *gpsLabel;
+  QLabel *syncLabel;
 
-    // Timer for current time
-    QTimer *timeTimer;
+  MonitorModule *monitorModule;
+  AlertModule *alertModule;
+  AuditLogModule *auditLogModule;
+  StatsModule *statsModule;
+  SettingsModule *settingsModule;
 
-    // Variables for window dragging
-    QPoint dragPosition;
-    bool isDragging;
+  QTimer *timeTimer;
+  QTimer *rosSpinTimer;
 
+  QPoint dragPosition;
+  bool isDragging;
+
+  bool rosConnected_;
 };
 
-#endif // MAIN_WINDOW_HPP
+#endif

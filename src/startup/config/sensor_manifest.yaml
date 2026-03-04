@@ -1,47 +1,119 @@
-# 全局传感器配置清单
+# ==============================================================================
+# 传感器配置清单 (Sensor Manifest Configuration)
+# ==============================================================================
+# 本配置文件定义系统中所有传感器的参数配置
+# 通过 sensor_bringup.launch.py 加载使用
+# 
+# 使用方式:
+#   ros2 launch startup sensor_bringup.launch.py \
+#       sensor_config:=/path/to/custom_sensor.yaml
+# ==============================================================================
+
 sensor_manifest:
   ros__parameters:
-    # 摄像头设备列表
+    
+    # ============================================================================
+    # 摄像头配置 (Cameras)
+    # ============================================================================
+    # 支持多个摄像头，每个摄像头需要配置以下参数:
+    #   - id: 摄像头唯一标识符，用于话题命名 (如 /sensors/{id}/image_raw)
+    #   - type: 摄像头类型，支持 "usb_camera" 或 "virtual_camera"
+    #   - device_id: USB摄像头设备ID
+    #   - device_path: 设备路径 (Linux下通常为 /dev/videoX)
+    #   - video_path: 虚拟摄像头视频文件路径，留空使用模拟视频
+    #   - width: 图像宽度 (像素)
+    #   - height: 图像高度 (像素)
+    #   - fps: 帧率 (帧/秒)
+    #   - frame_id: TF坐标系名称，用于坐标变换
+    #   - topic_name: 输出话题名称
+    #   - auto_reconnect: 断线后是否自动重连
+    #   - max_reconnect_attempts: 最大重连尝试次数
+    #   - loop_playback: 虚拟摄像头是否循环播放
+    # ============================================================================
     cameras:
+      # USB 摄像头
       - id: "cam_front"
-        type: "usb"
-        frame_id: "camera_front_optical_frame"
+        type: "usb_camera"
+        device_id: 0
         device_path: "/dev/video0"
-        width: 1920
-        height: 1080
-        fps: 30
-        pixel_format: "mjpeg"
-        qos: "sensor_data"
-        auto_reconnect: true
-        reconnect_max_attempts: 5
-
-      - id: "cam_back"
-        type: "usb"
-        frame_id: "camera_back_optical_frame"
-        device_path: "/dev/video2"
         width: 1280
         height: 720
-        fps: 15
-        pixel_format: "mjpeg"
-        qos: "sensor_data"
+        fps: 30
+        frame_id: "camera_front_optical_frame"
+        topic_name: "/sensors/cam_front/image_raw"
         auto_reconnect: true
+        max_reconnect_attempts: 5
+        reconnect_interval_ms: 1000
+        max_consecutive_failures: 3
 
-    # 激光雷达设备列表
+      # Virtual 摄像头 1
+      - id: "cam_virtual_1"
+        type: "virtual_camera"
+        video_path: "/home/howepa/multi_sensor_detection/tmp/vedios/1.mp4"
+        width: 1280
+        height: 720
+        fps: 25
+        frame_id: "camera_virtual_1_optical_frame"
+        topic_name: "/sensors/cam_virtual_1/image_raw"
+        loop_playback: true
+
+      # Virtual 摄像头 2
+      - id: "cam_virtual_2"
+        type: "virtual_camera"
+        video_path: "/home/howepa/multi_sensor_detection/tmp/vedios/2.mp4"
+        width: 1280
+        height: 720
+        fps: 25
+        frame_id: "camera_virtual_2_optical_frame"
+        topic_name: "/sensors/cam_virtual_2/image_raw"
+        loop_playback: true
+
+    # ============================================================================
+    # 激光雷达配置 (LiDARs)
+    # ============================================================================
+    # 支持多个激光雷达，每个雷达需要配置以下参数:
+    #   - id: 雷达唯一标识符，用于话题命名 (如 /sensors/{id}/points)
+    #   - type: 雷达类型，支持 "virtual_lidar"
+    #   - max_range: 最大探测距离 (米)
+    #   - point_count: 每帧点云数量
+    #   - frame_id: TF坐标系名称
+    #   - topic_name: 输出话题名称
+    #   - publish_rate: 发布频率 (Hz)
+    # ============================================================================
     lidars:
-      - id: "lidar_main"
-        type: "livox_mid40"
-        frame_id: "lidar_base_link"
-        connection_type: "ethernet"
-        ip_address: "192.168.1.10"
-        qos: "sensor_data"
-        auto_reconnect: true
+      # Virtual 雷达
+      - id: "lidar_virtual"
+        type: "virtual_lidar"
+        max_range: 100.0
+        point_count: 360
+        frame_id: "lidar_virtual_base_link"
+        topic_name: "/sensors/lidar_virtual/points"
+        publish_rate: 10.0
 
-    # GPS设备列表
+    # ============================================================================
+    # GPS配置 (GPS Receivers)
+    # ============================================================================
+    # 支持多个GPS接收器，每个GPS需要配置以下参数:
+    #   - id: GPS唯一标识符，用于话题命名 (如 /sensors/{id}/fix)
+    #   - type: GPS类型，支持 "virtual_gps"
+    #   - latitude: 纬度 (度)
+    #   - longitude: 经度 (度)
+    #   - altitude: 海拔高度 (米)
+    #   - speed: 速度 (米/秒)
+    #   - heading: 航向角 (度)
+    #   - frame_id: TF坐标系名称
+    #   - topic_name: 输出话题名称
+    #   - publish_rate: 发布频率 (Hz)
+    # ============================================================================
     gps:
-      - id: "gps_primary"
-        type: "ublox"
-        frame_id: "gps_antenna_link"
-        device_path: "/dev/ttyUSB0"
-        baud_rate: 115200
-        qos: "sensor_data"
-        auto_reconnect: true
+      # Virtual GPS
+      - id: "gps_virtual"
+        type: "virtual_gps"
+        latitude: 39.9042
+        longitude: 116.4074
+        altitude: 50.0
+        speed: 10.0
+        heading: 90.0
+        frame_id: "gps_virtual_antenna_link"
+        topic_name: "/sensors/gps_virtual/fix"
+        publish_rate: 1.0

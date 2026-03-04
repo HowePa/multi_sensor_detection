@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/">
+        <file>styles/dark.qss</file>
+        <file>icons/monitor_light.svg</file>
+        <file>icons/monitor_dark.svg</file>
+        <file>icons/alert_light.svg</file>
+        <file>icons/alert_dark.svg</file>
+        <file>icons/log_light.svg</file>
+        <file>icons/log_dark.svg</file>
+        <file>icons/statistics_light.svg</file>
+        <file>icons/statistics_dark.svg</file>
+        <file>icons/setting_light.svg</file>
+        <file>icons/setting_dark.svg</file>
+    </qresource>
+</RCC>

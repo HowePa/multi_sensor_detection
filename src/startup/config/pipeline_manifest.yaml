@@ -1,60 +1,238 @@
-# 数据处理流水线配置
+# ==============================================================================
+# 数据处理流水线配置 (Pipeline Manifest Configuration)
+# ==============================================================================
+# 本配置文件定义数据处理流水线的参数配置
+# 
+# 数据流架构:
+#   传感器数据 → CoordinatorNode(同步) → InferenceNode(推理) → RendererNode(渲染) → GUI显示
+#
+# 使用方式:
+#   ros2 launch startup pipeline_bringup.launch.py \
+#       pipeline_config:=/path/to/custom_pipeline.yaml
+# ==============================================================================
+
 pipeline:
   ros__parameters:
-    # 同步组配置
+    
+    # ============================================================================
+    # 同步组配置 (Sync Groups)
+    # ============================================================================
+    # 将多个传感器的数据按时间戳对齐，打包成 SyncedSensorBundle 消息
+    # ----------------------------------------------------------------------------
     sync_groups:
-      - name: "main_perception_group"
-        enabled: true
-        master_sensor: "cam_front"
-        sync_sensors:
+      - name: "main_perception_group"          # 同步组名称
+        enabled: true                           # 是否启用
+        master_sensor: "cam_front"              # 主传感器，其他传感器以此为准对齐
+        sync_sensors:                           # 需要同步的传感器列表
           - "cam_front"
-          - "lidar_main"
-          - "gps_primary"
-        sync_window_ms: 50
-        max_drop_rate: 0.1
+          - "cam_virtual_1"
+          - "cam_virtual_2"
+          - "lidar_virtual"
+          - "gps_virtual"
+        sync_window_ms: 50                      # 同步时间窗口 (毫秒)
+        max_drop_rate: 0.1                      # 最大丢帧率阈值
         output_topic: "/pipeline/main_perception_group/synced_bundle"
 
-    # 推理任务配置
+    # ============================================================================
+    # 推理任务配置 (Inference Tasks)
+    # ============================================================================
+    # 定义AI推理任务，每个任务对应一个摄像头的推理处理
+    # 支持目标检测 (yolov8_det) 和姿态估计 (yolov26m_pose)
+    # ----------------------------------------------------------------------------
     inference_tasks:
-      - name: "primary_object_detection"
+      # 前置摄像头推理任务
+      - name: "cam_front_detection"
         enabled: true
         input_topic: "/pipeline/main_perception_group/synced_bundle"
         input_camera_id: "cam_front"
-        output_detections_topic: "/perception/primary_object_detection/detections"
-        output_debug_topic: "/perception/primary_object_detection/debug_image"
+        output_detections_topic: "/perception/cam_front/detections"
+        output_debug_topic: "/perception/cam_front/debug_image"
         enable_debug_output: false
-
-        # 模型配置
         model:
-          type: "YOLOv11"
-          framework: "OpenCV"
-          model_path: "/opt/system/models/yolov11s.engine"
+          type: "yolov26m_pose"
+          model_path: "/home/howepa/multi_sensor_detection/tmp/YOLO26/yolo26m-pose.pt"
           device: "GPU"
           input_width: 640
           input_height: 640
           confidence_threshold: 0.5
           iou_threshold: 0.4
-          class_names: ["person", "car", "truck", "bicycle"]
-          roi: [0, 0, 1920, 1080]
+          class_names: ["person", "car", "truck", "bicycle", "motorcycle", "bus"]
 
-    # 可视化渲染配置
+      # 虚拟摄像头1推理任务
+      - name: "cam_virtual_1_detection"
+        enabled: true
+        input_topic: "/pipeline/main_perception_group/synced_bundle"
+        input_camera_id: "cam_virtual_1"
+        output_detections_topic: "/perception/cam_virtual_1/detections"
+        output_debug_topic: "/perception/cam_virtual_1/debug_image"
+        enable_debug_output: false
+        model:
+          type: "yolov26m_pose"
+          model_path: "/home/howepa/multi_sensor_detection/tmp/YOLO26/yolo26m-pose.pt"
+          device: "GPU"
+          input_width: 640
+          input_height: 640
+          confidence_threshold: 0.5
+          iou_threshold: 0.4
+          class_names: ["person", "car", "truck", "bicycle", "motorcycle", "bus"]
+
+      # 虚拟摄像头2推理任务
+      - name: "cam_virtual_2_detection"
+        enabled: true
+        input_topic: "/pipeline/main_perception_group/synced_bundle"
+        input_camera_id: "cam_virtual_2"
+        output_detections_topic: "/perception/cam_virtual_2/detections"
+        output_debug_topic: "/perception/cam_virtual_2/debug_image"
+        enable_debug_output: false
+        model:
+          type: "yolov26m_pose"
+          model_path: "/home/howepa/multi_sensor_detection/tmp/YOLO26/yolo26m-pose.pt"
+          device: "GPU"
+          input_width: 640
+          input_height: 640
+          confidence_threshold: 0.5
+          iou_threshold: 0.4
+          class_names: ["person", "car", "truck", "bicycle", "motorcycle", "bus"]
+
+    # ============================================================================
+    # 可视化渲染配置 (Visualization)
+    # ============================================================================
+    # 定义渲染输出的参数，支持多通道独立渲染
+    # 每个通道对应一个摄像头，独立订阅图像和推理结果，输出渲染后的图像
+    # ----------------------------------------------------------------------------
     visualization:
       enabled: true
-      layout: "dual_view"
-      output_topic_prefix: "/visualization"
+      gps_topic: "/sensors/gps_virtual/fix"     # GPS数据话题 (用于叠加显示)
+      alert_topic: "/system/alerts"              # 告警数据话题 (用于叠加显示)
+      
+      # 渲染通道配置 - 每个通道对应一路摄像头
+      render_channels:
+        # 前置摄像头渲染通道
+        - camera_id: "cam_front"
+          image_topic: "/sensors/cam_front/image_raw"
+          inference_topic: "/perception/cam_front/detections"
+          output_topic: "/visualization/cam_front/rendered"
+          enabled: true
+          
+        # 虚拟摄像头1渲染通道
+        - camera_id: "cam_virtual_1"
+          image_topic: "/sensors/cam_virtual_1/image_raw"
+          inference_topic: "/perception/cam_virtual_1/detections"
+          output_topic: "/visualization/cam_virtual_1/rendered"
+          enabled: true
+          
+        # 虚拟摄像头2渲染通道
+        - camera_id: "cam_virtual_2"
+          image_topic: "/sensors/cam_virtual_2/image_raw"
+          inference_topic: "/perception/cam_virtual_2/detections"
+          output_topic: "/visualization/cam_virtual_2/rendered"
+          enabled: true
+      
+      # 渲染元素配置
       render_config:
-        bounding_box:
+        # 检测框渲染配置
+        detection:
           enabled: true
+          priority: 10                            # 渲染优先级 (数值越小越先渲染)
+          bounding_box:
+            enabled: true
+            line_width: 2
+            fill: false
+            fill_alpha: 0.3
+          label:
+            enabled: true
+            font_scale: 0.6
+            font_thickness: 2
+            show_confidence: true
+            show_track_id: false
+            background_padding: 5
+        
+        # 姿态估计渲染配置
+        pose:
+          enabled: true
+          priority: 20
+          skeleton:
+            enabled: true
+            line_width: 2
+          keypoints:
+            enabled: true
+            radius: 4
+            show_ids: false
+        
+        # 叠加信息渲染配置
+        overlay:
+          enabled: true
+          priority: 100
+          timestamp:
+            enabled: true
+            format: "%Y-%m-%d %H:%M:%S"
+            position_x: 10
+            position_y: 30
+          fps:
+            enabled: true
+            position_x: 10
+            position_y: 60
+          gps:
+            enabled: true
+            position_x: 10
+            position_y: 90
+            show_altitude: true
+          alert_overlay:
+            enabled: true
+            max_display: 5
+            display_duration_s: 30
+            position_x: 10
+            position_y: 120
+            line_height: 25
+          statistics:
+            enabled: true
+            position_x: 10
+            position_y: 150
+        
+        # ROI区域渲染配置
+        roi:
+          enabled: true
+          priority: 5
           line_width: 2
-          color_map:
-            person: [0, 255, 0]
-            car: [255, 0, 0]
-        label:
-          enabled: true
-          font_size: 12
-          show_confidence: true
-        alert_overlay:
-          enabled: true
-          show_level: 1
-        gps_overlay:
-          enabled: true
+          show_labels: true
+          alpha: 0.5
+        
+        # 类别颜色配置
+        colors:
+          default:
+            r: 255
+            g: 255
+            b: 255
+          classes:
+            person:
+              r: 0
+              g: 255
+              b: 0
+            car:
+              r: 255
+              g: 0
+              b: 0
+            truck:
+              r: 0
+              g: 0
+              b: 255
+            bicycle:
+              r: 255
+              g: 255
+              b: 0
+            motorcycle:
+              r: 255
+              g: 0
+              b: 255
+            bus:
+              r: 0
+              g: 255
+              b: 255
+            dog:
+              r: 128
+              g: 0
+              b: 128
+            cat:
+              r: 0
+              g: 128
+              b: 128
